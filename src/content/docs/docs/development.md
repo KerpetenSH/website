@@ -32,6 +32,19 @@ bun run build -- --target linux-x64
 
 `bun run npm-packages` writes the npm packages to `dist/npm/`: the `kerpeten` package with the launcher, and one `@kerpetensh/kerpeten-<target>` package with the binary of each target. `bun run npm-smoke` installs them with npm into an empty directory and runs the installed command. [RELEASING.md](https://github.com/KerpetenSH/kerpeten/blob/master/RELEASING.md) tells how a version gets to npm.
 
+## The kit
+
+Kerpeten is built on a small framework, the npm package [`@kerpetensh/harness-kit`](https://www.npmjs.com/package/@kerpetensh/harness-kit). Its code and its tests are in their own repository, [KerpetenSH/harness-kit](https://github.com/KerpetenSH/harness-kit); the Kerpeten repository holds no copy.
+
+The version in `package.json` is exact. A new version of the kit comes in with a pull request that raises it. Code imports the kit only through its two entry points:
+
+```ts
+import { Capability, FlowStepBase } from "@kerpetensh/harness-kit";
+import { AnthropicAdapter } from "@kerpetensh/harness-kit/ai-sdk";
+```
+
+`check` refuses a copy of the kit in the repository and an import by a path into the package.
+
 ## Changesets
 
 A pull request to the Kerpeten repository that changes what a user of `kerpeten` gets adds a changeset: a small file under `.changeset/` that names the bump (`patch`, `minor` or `major`) and describes the change. `bun run changeset` writes it from a few questions, and [.changeset/README.md](https://github.com/KerpetenSH/kerpeten/blob/master/.changeset/README.md) shows how to write it by hand. The version in `package.json` is never edited by hand: the `release` workflow raises it from these files.
