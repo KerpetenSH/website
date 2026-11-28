@@ -22,10 +22,10 @@ description: "Install Kerpeten, set it up in a repository and run the first revi
 
    It asks for the provider and the model of the reviewer and of the judge and for the language of the review comments. Then it writes `.kerpeten.yml` to the root of the repository and tells what is still missing: ripgrep, a key or a sign-in.
 
-3. Give Kerpeten the key of your provider, or sign in with `kerpeten auth login` when you chose your ChatGPT plan:
+3. Give Kerpeten the key of your provider, or sign in with `kerpeten auth login` when you chose your ChatGPT plan. Put your key in the place of `<your key>`:
 
    ```sh
-   export ANTHROPIC_API_KEY=<your key>
+   export ANTHROPIC_API_KEY="<your key>"
    ```
 
 4. Commit your work, then run the review from inside the repository:
@@ -45,7 +45,7 @@ The review covers the commits of your branch that are not on the default branch 
 | `openrouter` | `OPENROUTER_API_KEY` |
 | `chatgpt` | A sign-in with `kerpeten auth login`; the requests count against your ChatGPT plan |
 
-Another endpoint that speaks the API of one of these providers works too, with `base_url` and `api_key_env`. [Configuration](/docs/configuration/) tells how.
+A model of `anthropic`, `openai` or `openrouter` can also send its requests to another endpoint that speaks the same API, with `base_url` and `api_key_env`; [Configuration](/docs/configuration/#another-endpoint) tells how. A `chatgpt` model has no such settings.
 
 ## How it works
 

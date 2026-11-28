@@ -28,13 +28,15 @@ Instead of an API key, a model can use your ChatGPT plan: set its `provider` to 
 
 A model has a `provider` (`anthropic`, `openai`, `openrouter` or `chatgpt`) and a `model`, the model id as the provider writes it.
 
+A `chatgpt` model takes no `max_output_tokens`, no `base_url` and no `api_key_env`. [ChatGPT plan](/docs/chatgpt-plan/) tells what it takes.
+
 A model takes an optional `max_output_tokens` (1-1000000). Left out, Kerpeten sets no limit of its own: OpenAI and OpenRouter get no limit, and Anthropic, whose API needs one on every request, gets the limit of the model. An Anthropic model behind another `base_url` must have `max_output_tokens`, because the limit of that model is not known: without it the review stops before any model is called. A model on Anthropic's own API that the SDK does not know yet fails on its first request with an error that asks for the same setting.
 
 When the final answer of the reviewer or the judge comes back empty or does not fit the expected form, the same request is sent again, up to three times in all. If all three fail, the review ends as before: a reviewer without an answer ends the review with an error, a judge without an answer leaves a `judge_error` on that finding.
 
 ## Another endpoint
 
-A model with a `base_url` sends its requests there instead of to the provider. The address must start with `https://`. `api_key_env` names the variable that holds the key for it; the name must end in `_API_KEY`. The pair must be listed in `KERPETEN_TRUSTED_ENDPOINTS` as `<KEY_NAME>=<base_url>`, so that a `.kerpeten.yml` in a repository cannot send your key to an address you did not choose. Several entries are separated by a comma or a space:
+A model of `anthropic`, `openai` or `openrouter` with a `base_url` sends its requests there instead of to the provider. The address must start with `https://`. `api_key_env` names the variable that holds the key for it; the name must end in `_API_KEY`. The pair must be listed in `KERPETEN_TRUSTED_ENDPOINTS` as `<KEY_NAME>=<base_url>`, so that a `.kerpeten.yml` in a repository cannot send your key to an address you did not choose. Several entries are separated by a comma or a space:
 
 ```yaml
 models:
@@ -50,8 +52,10 @@ models:
     api_key_env: EXAMPLE_API_KEY
 ```
 
+Then set the key, with your key in the place of `<your key>`, and list the pair:
+
 ```sh
-export EXAMPLE_API_KEY=<your key>
+export EXAMPLE_API_KEY="<your key>"
 export KERPETEN_TRUSTED_ENDPOINTS=EXAMPLE_API_KEY=https://llm.example.com/v1
 ```
 

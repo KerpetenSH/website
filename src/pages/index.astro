@@ -19,7 +19,7 @@ const commands = [
   install,
   "cd /path/to/your-repository",
   "kerpeten init",
-  "export ANTHROPIC_API_KEY=<your key>",
+  'export ANTHROPIC_API_KEY="<your key>"',
   "kerpeten review --dry-run",
 ];
 
@@ -99,8 +99,8 @@ const providers = [
         with a verdict, a score and a note on how to fix it.
       </p>
       <div class="hero-actions">
-        <div class="command">
-          <code><span class="prompt" aria-hidden="true">$ </span>{install}</code>
+        <div class="command" data-copy-block>
+          <code data-copy-text><span class="prompt" aria-hidden="true">$ </span>{install}</code>
           <CopyButton text={install} label="Copy the install command" />
         </div>
         <a class="button" href={gettingStarted.href}>Read the docs</a>
@@ -180,16 +180,16 @@ const providers = [
         </li>
         <li>
           Give Kerpeten the key of your provider, or sign in with <code>kerpeten auth login</code> when you chose your
-          ChatGPT plan.
+          ChatGPT plan. Put your key in the place of <code>&lt;your key&gt;</code>.
         </li>
         <li>Commit your work, then run the review from inside the repository.</li>
       </ol>
-      <div class="terminal">
+      <div class="terminal" data-copy-block>
         <div class="terminal-bar">
           <span>shell</span>
           <CopyButton text={commands.join("\n")} label="Copy the commands" />
         </div>
-        <pre class="commands">{commands.map((command) => <code><span class="prompt" aria-hidden="true">$ </span>{command}{"\n"}</code>)}</pre>
+        <pre class="commands" data-copy-text>{commands.map((command) => <code><span class="prompt" aria-hidden="true">$ </span>{command}{"\n"}</code>)}</pre>
       </div>
       <p class="caption install-note">
         The npm package brings a ready binary for Linux (x64 and arm64, glibc) and for macOS (arm64). There is no build
@@ -231,8 +231,9 @@ const providers = [
         </tbody>
       </table>
       <p class="caption">
-        The reviewer and the judge can be different models. Another endpoint that speaks the API of one of these
-        providers works too. See <a href={configuration.href}>{configuration.title}</a> and{" "}
+        The reviewer and the judge can be different models. A model of <code>anthropic</code>, <code>openai</code> or{" "}
+        <code>openrouter</code> can also send its requests to another endpoint that speaks the same API; a{" "}
+        <code>chatgpt</code> model cannot. See <a href={configuration.href}>{configuration.title}</a> and{" "}
         <a href={chatgptPlan.href}>{chatgptPlan.title}</a>.
       </p>
     </div>
