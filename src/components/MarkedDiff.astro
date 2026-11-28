@@ -1,22 +1,33 @@
 ---
+import { highlightLines } from "../highlight.ts";
+
 const file = "src/flows/partialRefund.ts";
+const firstNumber = 5;
+const markedNumber = 10;
 
-const before = [
-  { n: 5, text: "export const partialRefund = defineFlow({" },
-  { n: 6, text: '  id: "partialRefund",' },
-  { n: 7, text: "  run(payment: Payment, requested: number): number {" },
-  { n: 8, text: '    if (requested <= 0) throw new Error("the amount must be positive");' },
-  { n: 9, text: "" },
+const source = [
+  "export const partialRefund = defineFlow({",
+  '  id: "partialRefund",',
+  "  run(payment: Payment, requested: number): number {",
+  '    if (requested <= 0) throw new Error("the amount must be positive");',
+  "",
+  "    const fee = requested * HANDLING_FEE;",
+  "",
+  "    return requested - fee;",
+  "  },",
+  "});",
 ];
 
-const marked = { n: 10, text: "    const fee = requested * HANDLING_FEE;" };
+const highlighted = await highlightLines(source.join("\n"), "ts");
 
-const after = [
-  { n: 11, text: "" },
-  { n: 12, text: "    return requested - fee;" },
-  { n: 13, text: "  }," },
-  { n: 14, text: "});" },
-];
+const lines = source.map((text, index) => ({ n: firstNumber + index, text, tokens: highlighted[index] ?? [] }));
+
+const marked = lines.find((line) => line.n === markedNumber);
+
+if (marked === undefined) throw new Error(`the example has no line ${markedNumber} to mark`);
+
+const before = lines.filter((line) => line.n < markedNumber);
+const after = lines.filter((line) => line.n > markedNumber);
 ---
 
 <figure class="diff">
@@ -30,7 +41,7 @@ const after = [
         <div class="diff-line">
           <span class="diff-n">{line.n}</span>
           <span class="diff-sign">+</span>
-          <code>{line.text}</code>
+          <code>{line.tokens.map((token) => <span class="tok" style={token.style}>{token.content}</span>)}</code>
         </div>
       ))
     }
@@ -74,7 +85,7 @@ const after = [
         <div class="diff-line">
           <span class="diff-n">{line.n}</span>
           <span class="diff-sign">+</span>
-          <code>{line.text}</code>
+          <code>{line.tokens.map((token) => <span class="tok" style={token.style}>{token.content}</span>)}</code>
         </div>
       ))
     }

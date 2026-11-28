@@ -340,6 +340,20 @@ pre {
   white-space: pre;
 }
 
+.tok {
+  color: var(--tl);
+}
+
+:root[data-theme="dark"] .tok {
+  color: var(--td);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .tok {
+    color: var(--td);
+  }
+}
+
 .diff-n {
   color: var(--k-code-muted);
   font-family: var(--k-font-mono);
