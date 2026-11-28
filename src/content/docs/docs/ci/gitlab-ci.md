@@ -1,9 +1,9 @@
 ---
 title: GitLab CI
-description: "A job that runs a Kerpeten review on every merge request and keeps the findings with the pipeline."
+description: "A job that runs a Kerpeten review on every merge request and keeps the findings with the pipeline. Writing comments to a merge request is not built yet."
 ---
 
-This job reviews every merge request and keeps the findings as an artifact of the pipeline. Add it to `.gitlab-ci.yml`:
+This job reviews every merge request, prints the findings in its log and keeps them as an artifact of the pipeline. Add it to `.gitlab-ci.yml`:
 
 ```yaml
 kerpeten:
@@ -24,6 +24,8 @@ kerpeten:
       - review.txt
 ```
 
+> **Status:** Writing comments to a merge request is not built yet. The job prints the findings. Keep `--dry-run` in the command: without it the review stops with exit code 2.
+
 ## Before the first run
 
 1. Run `kerpeten init` in the repository on your machine and commit the `.kerpeten.yml` it writes. [Getting started](/docs/) shows how.
@@ -42,7 +44,7 @@ kerpeten:
 
 ## With the title and the description
 
-With `--mr` Kerpeten reads the merge request itself, through `glab`. The reviewer then gets the title and the description, and the output has the [comment plan](/docs/reviewing/#the-comment-plan).
+With `--mr` Kerpeten reads the merge request itself, through `glab`. The reviewer then gets the title and the description, and the output has the [comment plan](/docs/reviewing/#the-comment-plan): the comments the review would write. It writes none of them.
 
 The job needs two more things:
 

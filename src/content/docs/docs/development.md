@@ -48,6 +48,16 @@ import { AnthropicAdapter } from "@kerpetensh/harness-kit/ai-sdk";
 
 `check` refuses a copy of the kit in the repository and an import by a path into the package.
 
+Kerpeten needs version 0.2.0 or later. It gives the text of a comment to `gh` on standard input, which the kit can do from that version on.
+
+## Tests and the platform
+
+Tests never write to a real platform.
+
+- `test/capability/platform/FakeGitHub.ts` is a GitHub in one file, behind a fake `gh`. `fakeGitHub(dir)` in `platform-utils.ts` sets it up.
+- It keeps what is written, so a test can run a command twice against it.
+- The comments are written by the capability `github-comment-writer`, which `kerpeten capabilities` lists. It declares no permission, so no tool of a model can take it. `github-platform` still only reads.
+
 ## Changesets
 
 A pull request that changes what a user of `kerpeten` gets adds a changeset. That is a small file under `.changeset/` that names the bump (`patch`, `minor` or `major`) and describes the change.

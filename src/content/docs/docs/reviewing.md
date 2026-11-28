@@ -1,6 +1,6 @@
 ---
 title: Reviewing
-description: "How to review a branch, a pull request or a merge request, and how to read the result."
+description: "How to review a branch, a pull request or a merge request, write the comments to a GitHub pull request, and read the result."
 ---
 
 `kerpeten review --dry-run` reviews the change between a base and your last commit and prints the findings.
@@ -10,7 +10,13 @@ cd /path/to/your-repository
 kerpeten review --dry-run
 ```
 
-> **Status:** `review` needs `--dry-run`. Nothing is posted to a pull request or merge request, and nothing is sent to the backend yet.
+`kerpeten review --mr <n>` reviews a GitHub pull request and [writes its comments to it](#writing-the-comments-to-a-pull-request):
+
+```sh
+kerpeten review --mr 12
+```
+
+> **Status:** Kerpeten writes comments to a GitHub pull request. For a GitLab merge request it reads the merge request, and writing is not built yet. Nothing is sent to the backend yet.
 
 ## What is reviewed
 
@@ -37,11 +43,13 @@ kerpeten review --dry-run --mr 12
 
 `--mr <n>` reviews pull request or merge request `n` of the project the `origin` remote names. On GitLab, `n` is the number inside the project, the one in `!12`.
 
+With `--dry-run` the review writes nothing. Without it, on GitHub, it [writes its comments to the pull request](#writing-the-comments-to-a-pull-request).
+
 What `--mr` changes:
 
 - The reviewer gets the title and the description instead of the branch name and the commit messages. When the description is empty, it gets the commit messages. Both are data for the models, like the diff.
-- The output shows a [comment plan](#the-comment-plan): what Kerpeten would write. Nothing is written yet, and `--dry-run` is still needed.
-- Kerpeten reads through `gh` on GitHub and `glab` on GitLab. It uses the sign-in of that tool, holds no token of its own and only reads.
+- The output shows a [comment plan](#the-comment-plan): the comments Kerpeten writes, or with `--dry-run` would write.
+- Kerpeten reads through `gh` on GitHub and `glab` on GitLab. It uses the sign-in of that tool and holds no token of its own. With `--dry-run` it only reads.
 
 `--mr` and `--base` do not go together: the pull request or merge request names its own base.
 
@@ -127,14 +135,14 @@ merge request: #12 Add a division helper (open), github github.com, project 1296
 
 The order is fixed, so that a review that cannot run costs nothing:
 
-1. The platform is chosen and the project is read from `origin`.
+1. The platform is chosen and the project is read from `origin`. A review without `--dry-run` of a GitLab merge request stops here.
 2. The tool reads the pull request or merge request of that project.
 3. `HEAD` is checked against its last commit, and the base commit is looked up.
 4. The uncommitted changes are checked.
 5. The diff is made.
 6. The comments of the pull request or merge request are read with the same tool.
 
-Only then is a model called.
+Only then is a model called. The comments are written last, after both models ran.
 
 ### Errors
 
@@ -154,6 +162,7 @@ Exit code 2: you can put it right, and the error says how.
 | `HEAD` is not the last commit of the pull request or merge request | Run `gh pr checkout <n>` or `glab mr checkout <n>`, or push your commits |
 | The base commit is not in the repository | Run `git fetch origin` |
 | `--mr` is not a whole number of 1 or more, or `--base` is given too | Fix the command line |
+| `--mr` without `--dry-run` in a GitLab repository | Writing to a GitLab merge request is not built yet. Run with `--dry-run` to see the comments the review would write |
 
 Exit code 1: the platform failed at a read.
 
@@ -168,7 +177,10 @@ Exit code 1: the platform failed at a read.
 
 ## The comment plan
 
-A review with `--mr` ends with a comment plan: what a posted review would do with each finding, and the exact text it would write. Nothing is posted yet.
+A review with `--mr` makes a comment plan: what happens to each finding, and the exact text of each comment.
+
+- With `--dry-run` the plan is only shown.
+- Without it, on GitHub, the plan is [written to the pull request](#writing-the-comments-to-a-pull-request).
 
 The text output has one line for the plan after the `findings:` line:
 
@@ -180,7 +192,8 @@ A review has no comment plan when:
 
 - it runs without `--mr`,
 - its change is empty, because no model reviewed anything,
-- its reviewer gave no result. Such a review ends with an error and prints no result.
+- its reviewer gave no result, or the ChatGPT plan stopped it. Such a review ends with an error and prints no result,
+- it is to write its comments and the judge could not judge any finding; see [When nothing is written](#when-nothing-is-written).
 
 ### The action of each finding
 
@@ -256,6 +269,23 @@ A pull request or merge request has one summary comment. It:
 - A code block that is left open is closed. Code is left as it is.
 - A title that ends in a backslash or in `#`, or that starts or ends with `*`, gets a backslash there too, so it is shown as written.
 
+### Mentions and issue references
+
+A comment is sent from your own account, and its text comes from a model. So outside code, Kerpeten writes these as code, in backticks:
+
+| In the text of a model | Examples |
+| --- | --- |
+| A mention of a user or a team | `@name`, `@org/team` |
+| A reference to an issue or a pull request | `#12`, `owner/repo#12`, `owner#12`, `GH-12` |
+
+They read the same, but nobody is notified and no issue is linked.
+
+- Text inside a code span or a code block is not changed.
+- A character reference for `@` or `#`, such as `&#64;`, is shown as written, so it makes no mention.
+- A backslash right before a reference that starts with a letter, as in `\GH-12`, is shown as a backslash, and the reference after it is written as code.
+- In a text that holds a table, GitHub ends a code span where its cell ends. Backticks in two cells make no code there, so a mention between them is written as code like any other.
+- Not covered: a plain URL of another issue or pull request. GitHub still adds a "mentioned" note there.
+
 ### The plan in JSON
 
 `--json` has a `comment_plan` object after `findings`, with the whole text of every comment:
@@ -271,7 +301,201 @@ A pull request or merge request has one summary comment. It:
 }
 ```
 
-In both outputs the `action` of each finding is the planned one.
+With `--dry-run` the `action` of each finding is the planned one. A run that wrote shows what was written, and adds a [`comment_ref`](#the-written-comments-in-the-output) to each written comment.
+
+## Writing the comments to a pull request
+
+`kerpeten review --mr <n>` without `--dry-run` reviews pull request `n` on GitHub and writes its comments to it:
+
+```sh
+gh pr checkout 12
+kerpeten review --mr 12
+```
+
+The pull request then has:
+
+| On the pull request | What it holds |
+| --- | --- |
+| One review | A [line comment](#a-line-comment) for each finding with the action `inline`. They are sent together, at the commit that was reviewed |
+| One [summary comment](#the-summary-comment) in the conversation | The reviewed commit, the number of line comments of the run and the findings with the action `summary`. A later run updates it and adds no second one |
+
+- The comments come from the account `gh` is signed in with on the host of `origin`. Kerpeten holds no GitHub token. The account needs the right to comment on the pull request.
+- A review without findings writes or updates the summary comment too. It says that nothing was found.
+- A pull request whose change is empty gets no comment.
+
+The other forms of the command:
+
+| Command | What happens |
+| --- | --- |
+| `kerpeten review --dry-run --mr 12` | Writes nothing and shows the comments it would write |
+| `kerpeten review --mr 12` in a GitLab repository | Writing to a GitLab merge request is not built yet. The review stops with exit code 2 before any model is called and says to run with `--dry-run` |
+| `kerpeten review` without `--mr` | There is no pull request to write to. The review stops with exit code 2 and says to give `--mr <n>` or `--dry-run` |
+
+### A second run
+
+A second run writes no comment twice:
+
+```text
+comment plan: 0 line comments, 0 in the summary, 1 already written, 0 stored
+comments written: 0 line comments, summary comment github:issue_comment/3051872264
+```
+
+- A finding whose line comment is already there for the same commit gets the action `suppressed_duplicate`.
+- The summary comment is updated.
+- Kerpeten knows its own comments by the hidden [marker](#a-line-comment) at the end of each comment, not by their author.
+
+### The written comments in the output
+
+A run that wrote has one more line after the `comment plan:` line:
+
+```text
+comment plan: 1 line comments, 1 in the summary, 0 already written, 0 stored
+comments written: 1 line comments, summary comment github:issue_comment/3051872264
+```
+
+The `verdict` line of each written finding ends with its `comment_ref`. Here `...` stands for the start of the line:
+
+```text
+  ... score 70, action inline, comment_ref github:review_comment/2284731095
+  ... score 45, action summary, comment_ref github:issue_comment/3051872264
+```
+
+| Action | `comment_ref` |
+| --- | --- |
+| `inline` | Its own line comment, `github:review_comment/<id>` |
+| `summary` | The summary comment, `github:issue_comment/<id>` |
+| `stored`, `suppressed_duplicate` | None |
+
+- In a dry run no finding has a `comment_ref`.
+- The form is `<platform>:<kind>/<id>`, 1 to 256 characters. With the pull request known, it is enough to find the comment.
+- The actions and the `comment plan:` line say what was really written. A finding whose lines GitHub did not take counts in the summary, and one whose write failed counts as stored.
+- When the summary comment could not be written, the `comments written:` line ends with `summary comment not written`.
+
+Two more kinds exist:
+
+| `comment_ref` | When |
+| --- | --- |
+| `github:review/<id>` | The review. A line comment has this ref only when its own id could not be read back after the write |
+| `gitlab:note/<id>` | Reserved for GitLab |
+
+`--json` has the same refs. Each written finding has `comment_ref` as its last key, and so has each written comment of `comment_plan`:
+
+```json
+{
+  "comment_plan": {
+    "line_comments": [
+      {
+        "file": "src/a.ts",
+        "start_line": 2,
+        "end_line": 4,
+        "body": "**Division by zero is not handled** · bug · P1\n\n...",
+        "comment_ref": "github:review_comment/2284731095"
+      }
+    ],
+    "summary": {
+      "body": "## Kerpeten review\n\n...",
+      "comment_ref": "github:issue_comment/3051872264"
+    }
+  }
+}
+```
+
+### Exit codes
+
+| Exit code | When |
+| --- | --- |
+| `0` | The review ran and every planned comment was written |
+| `1` | A finding that was to be written is in no written comment, or [nothing was written](#when-nothing-is-written). Also, as in a dry run, when the platform failed or the reviewer gave no result |
+| `2` | A wrong input, as in a dry run. Also a review without `--dry-run` that has no `--mr`, or that is of a GitLab merge request |
+
+These count as written, so the exit code stays 0:
+
+- a finding that went to the summary comment because GitHub did not take a comment on its lines,
+- a new summary comment written beside the one of another account.
+
+### When a comment cannot be written
+
+| What happens | What Kerpeten does | Exit code |
+| --- | --- | --- |
+| GitHub does not take a comment on its lines: the lines are not in the diff as GitHub shows it, and it answers "Line could not be resolved" | The finding goes to the summary comment and its action becomes `summary`. This is no error | 0 |
+| GitHub refuses the whole review for a reason that names no line, such as a pending review of your own | No line comment of that review is written, and nothing is sent again | 1 |
+| Any other comment fails | The other comments are still written. The finding of the failed one gets the action `stored` | 1 |
+
+A failed comment gives one line on stderr that says which comment was not written and why. The findings are printed either way.
+
+For a token that may not write, the line is `kerpeten review: summary comment: not written: GitHub does not let the account gh is signed in to github.com with do this (HTTP 403): Resource not accessible by personal access token`.
+
+The summary comment then counts the findings without a comment: `Findings whose comment may be missing here, because writing it failed: 2. The output of the review run lists them.` It never says that the review found nothing while such a finding exists.
+
+#### Written or not
+
+The start of the message says whether GitHub wrote the comment:
+
+| The message starts with | Meaning | When |
+| --- | --- | --- |
+| `not written:` | GitHub wrote nothing | GitHub refused the request with a status from 400 to 499, or `gh` is not signed in |
+| `it is not known whether GitHub wrote it:` | The comment may be there | The call reached its time limit of two minutes, GitHub answered with a server error (500 and above), or the connection broke |
+
+After either one, run again. What is already written is not written a second time.
+
+#### Messages
+
+Each line starts with the comment it is about: `line comment on <file>:<lines>:`, `summary comment:` or `finding on <file>:<lines>:`.
+
+| Message on stderr | What to do |
+| --- | --- |
+| `not written: your account has a review on this pull request that is not submitted yet ...` | Open the pull request on GitHub, submit or delete your pending review, and run again |
+| `not written: GitHub refused the request as invalid (HTTP 422): ...` | GitHub refused the whole review for a reason that names no line. The text after it is GitHub's own. Nothing was written |
+| `not written: GitHub does not let the account gh is signed in to <host> with do this (HTTP 403): ...` | The account may not comment on the pull request. Check its rights, or sign in with another account |
+| `not written: gh is not signed in to <host> ...` | Run `gh auth login --hostname <host>` and run again |
+| `not written: GitHub did not find what the write is for (HTTP 404) ...` | The pull request or the summary comment was removed, or the account may not write to the repository. Check the rights of the account and run again |
+| `not written: gh api failed (exit 1): ... (HTTP 4xx)` | GitHub refused the request, for example at a rate limit. The text is GitHub's own. Run again later |
+| `it is not known whether GitHub wrote it: gh did not finish within 120 seconds ...`, `... gh api failed (exit 1): ... (HTTP 5xx)`, or an error of `gh` without a status | Look at the pull request, then run again. Nothing is written twice |
+| `summary comment: not written: ...` | As the rows above. The findings of the summary stay `stored` in this run |
+| `finding on <file>:<lines>: not written: ... the summary comment is too long to hold it` | The finding is in no comment, only in the output of the run. Fewer or shorter findings fit: fix some and run again |
+
+### When nothing is written
+
+In these cases the review writes no comment at all, and the summary comment that is on the pull request stays as it is. The command ends with exit code 1.
+
+| Case | Line on stderr | The findings |
+| --- | --- | --- |
+| The judge could not judge any finding, for example because the judge model was down | `no comment was written: the judge could not judge any of the <n> findings; the output shows them with their judge_error`. With one finding it says `the judge could not judge the 1 finding; the output shows it with its judge_error` | Printed with their `judge_error`. The output has no comment plan |
+| The pull request moved to another commit during the review | `no comment was written: pull request 12 moved to commit <new sha> during the review, which is of commit <reviewed sha>; run again to review the new commit` | Printed, all with the action `stored` and without a `comment_ref` |
+| The pull request could not be read again before the write | `no comment was written: pull request 12 could not be read again before the write, so it is not known whether it is still at the reviewed commit: ...` | As in the row above |
+| The ChatGPT plan stopped the review, in the reviewer or in the judge: a usage limit, or a sign-in that is not accepted | `the review stopped and gave no result: ...` | Not printed |
+
+What to do:
+
+- **The judge judged nothing.** Each `judge_error` says why. Fix the cause, such as the model, the key or a limit, and run again.
+- **The pull request moved.** Somebody pushed while the review ran. Get the new commit with `gh pr checkout 12` or `git pull` and run again.
+- **The ChatGPT plan stopped the review.** [ChatGPT plan](/docs/chatgpt-plan/#what-stops-a-review) lists the causes.
+
+Not among these cases:
+
+- With `--dry-run`, a review whose judge judged nothing prints the findings with their `judge_error`, has a plan that stores them all and ends with exit code 0.
+- When the judge judged some findings and not others, the judged ones are written as always. The summary comment counts the others: `Findings that could not be checked, so they are not written here: 2. The output of the review run lists them.`
+
+Kerpeten sees a new commit because it reads the pull request once more, right before the first write.
+
+### The summary comment of another account
+
+The summary comment on a pull request may be one your account cannot change, because Kerpeten finds it by its marker and does not look at the author.
+
+| Your account | What happens | Exit code |
+| --- | --- | --- |
+| May change the comments of others, as an account with write access to the repository usually may | The one summary comment is updated | 0 |
+| May comment, but may not change that comment: GitHub answers 403 or 404 to the update | Kerpeten leaves that comment as it is, logs a warning and writes a summary comment of its own. The pull request then has one summary comment for each such account | 0 |
+| May not write at all | The update and the new comment are both refused. The findings stay `stored`, and stderr has a `summary comment: not written: ...` line | 1 |
+
+### Known limits
+
+| Limit | What happens |
+| --- | --- |
+| Two runs for the same pull request at the same time | They are not kept apart. Both read the comments before either writes, so both can write the line comment of a finding and both can make a summary comment. A later run treats both line comments as written, updates the first summary comment and logs a warning that names the others. Delete the extra comments by hand |
+| A partial run after a complete one | The summary comment always shows the latest run. A run that a limit ended early replaces the summary of a complete run of the same commit, so a finding that only the complete run had is no longer in it. The new summary says that the review is partial. The line comments of the earlier run stay |
+| A commit that arrives after the last read of the pull request | It is not seen. The comments are written for the commit before it: the line comments are sent with the reviewed commit, and the summary names it |
+| A summary that would be too long | It shows the findings that fit and says how many it leaves out. A finding it leaves out gets the action `stored` and no `comment_ref`. When the plan was to write that finding, the command ends with exit code 1 |
 
 ## Extra context
 
@@ -342,14 +566,15 @@ findings: 4
 | `priority`, `nature`, `fix_effort` | Judge | The judge's labels |
 | `rationale` | Judge | Why the judge decided so. It also says when the `fix` note is wrong; the note does not change the verdict or the score |
 | `score` | Scorer | 0-100, from the judge's labels |
-| `action` | Scorer | What a posted review would do: `inline` for a comment on its line, `summary` for the summary comment, `stored` for the run record only |
+| `action` | Scorer | What happens to the finding: `inline` for a comment on its lines, `summary` for the summary comment, `stored` for the run record only |
+| `comment_ref` | GitHub | The [comment that holds the finding](#the-written-comments-in-the-output), in a run that wrote it |
 
 About the action:
 
 - The [`thresholds`](/docs/configuration/#thresholds) in `.kerpeten.yml` set the scores for `inline` and `summary`.
-- Nothing is posted in a dry run, so the action only tells what a posted review would do.
+- With `--dry-run`, and without `--mr`, nothing is written. The action then tells what a review that writes would do.
 - With `--mr` the action is the one of [the comment plan](#the-comment-plan). The plan also knows the diff, the limit of line comments and what is already written, and its action can be `suppressed_duplicate` too.
-- A finding the judge could not judge shows its `judge_error` instead of the labels and gets `stored`. The command still exits with 0.
+- A finding the judge could not judge shows its `judge_error` instead of the labels and gets `stored`. The command still exits with 0, except when it is to write and the judge could judge [no finding at all](#when-nothing-is-written).
 
 ### Usage
 

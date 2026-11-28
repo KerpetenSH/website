@@ -119,6 +119,7 @@ platform: gitlab
 - Any other host needs the key, for example a GitLab of your own or GitHub Enterprise.
 - The key decides the kind of platform only. The host and the project always come from `origin`; see [Which platform](/docs/reviewing/#which-platform).
 - A review without `--mr` does not need the key.
+- Kerpeten [writes comments](/docs/reviewing/#writing-the-comments-to-a-pull-request) on GitHub only for now: with `platform: github`, or an `origin` on `github.com`.
 
 ## Comment language
 
@@ -169,7 +170,7 @@ limits:
 
 ### Line comments
 
-`max_inline_comments` is the most line comments [the comment plan](/docs/reviewing/#the-action-of-each-finding) of one review has. When more findings qualify, the ones with the highest score keep their lines and the others go to the summary comment. With `0`, every finding that would be written goes there.
+`max_inline_comments` is the most line comments one run writes, and the most [the comment plan](/docs/reviewing/#the-action-of-each-finding) of a dry run has. When more findings qualify, the ones with the highest score keep their lines and the others go to the summary comment. With `0`, every finding that would be written goes there.
 
 ### The fixed limit for git
 
