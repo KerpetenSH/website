@@ -21,7 +21,7 @@ bun run dev
 
 | Address | File |
 | --- | --- |
-| `/` | `src/pages/index.astro`, the start page; its example is `src/components/MarkedDiff.astro`, its background is `src/components/CodeField.astro` |
+| `/` | `src/pages/index.astro`, the start page; its example is `src/components/MarkedDiff.astro`, its background is `src/components/CodeField.astro`; `src/highlight.ts` colors the code of both examples at build time, in the themes of the docs |
 | `/docs/` | `src/content/docs/docs/index.md`, the Getting started page |
 | `/docs/<name>/` | `src/content/docs/docs/<name>.md`, or `<name>/index.md` |
 | `/llms.txt`, `/llms-full.txt`, `/raw/...` | Written by `scripts/generate-llms.ts` before every build; not in git |
