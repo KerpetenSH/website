@@ -1,63 +1,112 @@
 :root {
   --sl-font: var(--k-font-body);
   --sl-font-mono: var(--k-font-mono);
-  --sl-text-code: 0.8125rem;
-  --sl-text-code-sm: 0.75rem;
-  --sl-line-height: 1.65;
-  --sl-text-h1: 2rem;
-  --sl-text-h2: 1.5rem;
-  --sl-text-h3: 1.2rem;
+  --sl-text-code: 0.84rem;
+  --sl-text-code-sm: 0.8rem;
+  --sl-line-height: 1.6;
+  --sl-text-h1: 2.35rem;
+  --sl-text-h2: 1.6rem;
+  --sl-text-h3: 1.25rem;
   --sl-text-h4: 1.05rem;
+  --sl-content-width: 46rem;
 
-  --sl-color-white: #ffffff;
-  --sl-color-gray-1: #e6eaf0;
-  --sl-color-gray-2: #c3cbd7;
-  --sl-color-gray-3: #8996aa;
-  --sl-color-gray-4: #4c5a70;
-  --sl-color-gray-5: #2b3647;
-  --sl-color-gray-6: #1d2532;
-  --sl-color-black: #161c26;
+  --sl-color-white: #eceef0;
+  --sl-color-gray-1: #dfe3e6;
+  --sl-color-gray-2: #b8c0c7;
+  --sl-color-gray-3: #98a1aa;
+  --sl-color-gray-4: #545c64;
+  --sl-color-gray-5: #25292e;
+  --sl-color-gray-6: #121417;
+  --sl-color-black: #08090b;
 
   --sl-color-accent-low: #4d2212;
   --sl-color-accent: #f25a2e;
-  --sl-color-accent-high: #ffb59c;
+  --sl-color-accent-high: #ff8a63;
+
+  --sl-color-bg-nav: var(--sl-color-black);
+  --sl-color-bg-sidebar: var(--sl-color-black);
 }
 
 :root[data-theme="light"] {
-  --sl-color-white: #161c26;
-  --sl-color-gray-1: #1d2532;
-  --sl-color-gray-2: #2b3647;
-  --sl-color-gray-3: #4c5a70;
-  --sl-color-gray-4: #6b788c;
-  --sl-color-gray-5: #c3cbd7;
-  --sl-color-gray-6: #e4e8ed;
-  --sl-color-gray-7: #f2f4f6;
-  --sl-color-black: #ffffff;
+  --sl-color-white: #101214;
+  --sl-color-gray-1: #1c1f22;
+  --sl-color-gray-2: #33383d;
+  --sl-color-gray-3: #59636d;
+  --sl-color-gray-4: #7b858e;
+  --sl-color-gray-5: #c5cbd1;
+  --sl-color-gray-6: #e6e9ec;
+  --sl-color-gray-7: #f3f4f5;
+  --sl-color-black: #f3f4f5;
 
   --sl-color-accent-low: #ffddd0;
-  --sl-color-accent: #bf3a15;
-  --sl-color-accent-high: #8f2a0c;
+  --sl-color-accent: #101214;
+  --sl-color-accent-high: #101214;
+
+  --sl-color-bg-nav: var(--sl-color-black);
+  --sl-color-bg-sidebar: var(--sl-color-black);
+}
+
+body {
+  background-color: transparent;
+}
+
+body::before {
+  opacity: 0.6;
+}
+
+header.header {
+  background-color: color-mix(in srgb, var(--sl-color-black) 82%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+@media (min-width: 50rem) {
+  .sidebar-pane {
+    background-color: transparent;
+  }
 }
 
 .site-title {
-  font-family: var(--k-font-mono);
-  font-stretch: 80%;
   font-weight: 700;
+  font-size: 1.15rem;
   letter-spacing: -0.02em;
   color: var(--sl-color-white);
 }
 
-h1#_top,
+.site-title img {
+  height: 1.75rem;
+  border-radius: 5px;
+}
+
+h1#_top {
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
 .sl-markdown-content :is(h2, h3, h4) {
-  font-family: var(--k-font-mono);
-  font-stretch: 80%;
   font-weight: 650;
   letter-spacing: -0.02em;
 }
 
-.sl-markdown-content :is(code, kbd),
-.expressive-code {
-  font-stretch: 88%;
+.sl-markdown-content h4 {
+  letter-spacing: -0.01em;
+}
+
+.sl-markdown-content a:not(:where(.not-content *)) {
+  color: var(--sl-color-white);
+  text-decoration-color: var(--k-mark-fill);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.2em;
+}
+
+.sl-markdown-content a:not(:where(.not-content *)):hover {
+  background: var(--k-mark-fill);
+  color: var(--k-mark-ink);
+  text-decoration-color: transparent;
+}
+
+.sl-markdown-content :not(pre) > code {
+  border-radius: 3px;
 }
 
 .sl-markdown-content table {
@@ -65,8 +114,41 @@ h1#_top,
 }
 
 .sl-markdown-content th {
-  font-family: var(--k-font-mono);
-  font-stretch: 85%;
-  font-size: var(--sl-text-xs);
-  font-weight: 600;
+  font-weight: 650;
+}
+
+.sl-markdown-content blockquote {
+  border-inline-start: 4px solid var(--k-mark-fill);
+}
+
+.sidebar-content .large {
+  font-weight: 650;
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-white);
+}
+
+.sidebar-content a[aria-current="page"],
+.sidebar-content a[aria-current="page"]:hover,
+.sidebar-content a[aria-current="page"]:focus {
+  border-radius: 2px;
+  background: var(--k-mark-fill);
+  color: var(--k-mark-ink);
+  font-weight: 650;
+}
+
+starlight-toc a[aria-current="true"] {
+  color: var(--sl-color-white);
+  font-weight: 650;
+}
+
+.sl-badge {
+  border-color: var(--sl-color-gray-5);
+  background: transparent;
+  color: var(--sl-color-gray-3);
+  font-family: var(--k-font-body);
+}
+
+.sidebar-content a[aria-current="page"] .sl-badge {
+  border-color: var(--k-mark-ink);
+  color: var(--k-mark-ink);
 }

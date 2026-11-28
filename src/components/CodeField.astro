@@ -1,0 +1,301 @@
+---
+/**
+ * The background of the start page: a sheet of code seen from far away, lying flat and going into the distance, with
+ * a few lines marked in the Kerpeten orange. It is drawn on a canvas by the script below, which has no dependency.
+ *
+ * The colors come from `--k-field-ink`, `--k-field-strength`, `--k-mark-fill` and `--k-mark-ink` in `tokens.css`, so
+ * the sheet follows the theme. With `prefers-reduced-motion` the sheet is drawn once and stands still.
+ */
+---
+
+<canvas class="field" data-code-field aria-hidden="true"></canvas>
+
+<script>
+  interface Token {
+    readonly start: number;
+    readonly length: number;
+    readonly shade: number;
+  }
+
+  interface Row {
+    readonly tokens: readonly Token[];
+    readonly marked: boolean;
+  }
+
+  interface Point {
+    readonly x: number;
+    readonly y: number;
+    readonly depth: number;
+  }
+
+  interface Palette {
+    readonly ink: string;
+    readonly mark: string;
+    readonly markInk: string;
+    readonly strength: number;
+  }
+
+  const ROW_COUNT = 407;
+  const MARK_EVERY = 37;
+  const MARK_AT = 21;
+  const VISIBLE_ROWS = 300;
+  const ROW_STEP = 2.7;
+  const DASH_HEIGHT = 1;
+  const FILES = 3;
+  const FILE_WIDTH = 86;
+  const FILE_ROW_SHIFT = 131;
+  const FIRST_LINE = -60;
+  const START_ROW = 0;
+  const ROWS_PER_SECOND = 0.8;
+  const FRAME_MS = 1000 / 30;
+  const CAMERA_HEIGHT = 62;
+  const PITCH = 0.5;
+  const YAW = 0.42;
+  const NEAR_DEPTH = 46;
+  const FAR_DEPTH = 560;
+
+  function seededRandom(seed: number): () => number {
+    let state = seed;
+
+    return () => {
+      state = (state + 0x6d2b79f5) | 0;
+
+      let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+
+      mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+
+      return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function writeRows(): Row[] {
+    const random = seededRandom(20260214);
+    const rows: Row[] = [];
+    let indent = 0;
+
+    for (let index = 0; index < ROW_COUNT; index++) {
+      const marked = index % MARK_EVERY === MARK_AT;
+
+      if (!marked && random() < 0.15) {
+        rows.push({ tokens: [], marked: false });
+
+        continue;
+      }
+
+      indent = Math.max(0, Math.min(5, indent + Math.floor(random() * 4) - (random() < 0.5 ? 1 : 2)));
+
+      const end = indent * 2 + (marked ? 30 : 8) + Math.floor(random() * (marked ? 14 : 46));
+      const tokens: Token[] = [];
+      let column = indent * 2;
+
+      while (column < end) {
+        const length = 2 + Math.floor(random() * 9);
+
+        tokens.push({ start: column, length, shade: 0.4 + random() * 0.6 });
+        column += length + 1;
+      }
+
+      rows.push({ tokens, marked });
+    }
+
+    return rows;
+  }
+
+  function smoothStep(from: number, to: number, value: number): number {
+    const part = Math.max(0, Math.min(1, (value - from) / (to - from)));
+
+    return part * part * (3 - 2 * part);
+  }
+
+  function readPalette(canvas: HTMLCanvasElement): Palette {
+    const style = getComputedStyle(canvas);
+
+    return {
+      ink: style.getPropertyValue("--k-field-ink").trim(),
+      mark: style.getPropertyValue("--k-mark-fill").trim(),
+      markInk: style.getPropertyValue("--k-mark-ink").trim(),
+      strength: Number(style.getPropertyValue("--k-field-strength")),
+    };
+  }
+
+  function startCodeField(canvas: HTMLCanvasElement): void {
+    const found = canvas.getContext("2d");
+
+    if (found === null) return;
+
+    const context: CanvasRenderingContext2D = found;
+
+    const rows = writeRows();
+    const stillMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sinYaw = Math.sin(YAW);
+    const cosYaw = Math.cos(YAW);
+    const sinPitch = Math.sin(PITCH);
+    const cosPitch = Math.cos(PITCH);
+
+    let palette = readPalette(canvas);
+    let width = 0;
+    let height = 0;
+    let scale = 1;
+    let scroll = START_ROW;
+    let lastFrame = 0;
+    let frameHandle = 0;
+    let onScreen = true;
+
+    function project(column: number, line: number, focal: number, centerX: number, centerY: number): Point | undefined {
+      const across = column * cosYaw - line * sinYaw;
+      const away = column * sinYaw + line * cosYaw;
+      const depth = CAMERA_HEIGHT * sinPitch + away * cosPitch;
+
+      if (depth < NEAR_DEPTH * 0.5) return undefined;
+
+      const up = away * sinPitch - CAMERA_HEIGHT * cosPitch;
+
+      return { x: centerX + (focal * across) / depth, y: centerY - (focal * up) / depth, depth };
+    }
+
+    function fillBar(
+      from: number,
+      to: number,
+      top: number,
+      bottom: number,
+      focal: number,
+      centerX: number,
+      centerY: number,
+    ): number {
+      const a = project(from, top, focal, centerX, centerY);
+      const b = project(to, top, focal, centerX, centerY);
+      const c = project(to, bottom, focal, centerX, centerY);
+      const d = project(from, bottom, focal, centerX, centerY);
+
+      if (a === undefined || b === undefined || c === undefined || d === undefined) return 0;
+
+      const depth = (a.depth + b.depth) / 2;
+      const visible = smoothStep(NEAR_DEPTH, NEAR_DEPTH * 1.6, depth) * (1 - smoothStep(FAR_DEPTH * 0.16, FAR_DEPTH, depth)) ** 1.7;
+
+      if (visible <= 0.004) return 0;
+
+      context.beginPath();
+      context.moveTo(a.x, a.y);
+      context.lineTo(b.x, b.y);
+      context.lineTo(c.x, c.y);
+      context.lineTo(d.x, d.y);
+      context.closePath();
+
+      return visible;
+    }
+
+    function draw(): void {
+      const wide = width >= 992;
+      const focal = Math.max(height, 520) * (wide ? 1.05 : 0.8);
+      const centerX = width * (wide ? 0.55 : 0.3);
+      const centerY = height * (wide ? 0.3 : 0.42);
+      const first = Math.floor(scroll);
+      const part = scroll - first;
+
+      context.setTransform(scale, 0, 0, scale, 0, 0);
+      context.clearRect(0, 0, width, height);
+
+      for (let step = VISIBLE_ROWS; step >= 0; step--) {
+        const top = (step - part) * ROW_STEP + FIRST_LINE;
+
+        for (let file = 0; file < FILES; file++) {
+          const row = rows[(((first + step + file * FILE_ROW_SHIFT) % ROW_COUNT) + ROW_COUNT) % ROW_COUNT];
+          const firstToken = row?.tokens[0];
+          const lastToken = row?.tokens[row.tokens.length - 1];
+
+          if (row === undefined || firstToken === undefined || lastToken === undefined) continue;
+
+          const left = (file - (FILES - 1) / 2) * FILE_WIDTH;
+
+          if (row.marked) {
+            const visible = fillBar(
+              left + firstToken.start - 1.2,
+              left + lastToken.start + lastToken.length + 1.2,
+              top - 0.8,
+              top + DASH_HEIGHT + 0.8,
+              focal,
+              centerX,
+              centerY,
+            );
+
+            if (visible > 0) {
+              context.globalAlpha = Math.min(1, visible * 1.6);
+              context.shadowColor = palette.mark;
+              context.shadowBlur = 54 * visible;
+              context.fillStyle = palette.mark;
+              context.fill();
+              context.shadowBlur = 0;
+            }
+          }
+
+          context.fillStyle = row.marked ? palette.markInk : palette.ink;
+
+          for (const token of row.tokens) {
+            const visible = fillBar(
+              left + token.start,
+              left + token.start + token.length,
+              top,
+              top + DASH_HEIGHT,
+              focal,
+              centerX,
+              centerY,
+            );
+
+            if (visible <= 0) continue;
+
+            context.globalAlpha = (row.marked ? 0.24 : palette.strength) * visible * token.shade;
+            context.fill();
+          }
+        }
+      }
+
+      context.globalAlpha = 1;
+    }
+
+    function resize(): void {
+      scale = Math.min(window.devicePixelRatio, 2);
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      draw();
+    }
+
+    function frame(now: number): void {
+      frameHandle = requestAnimationFrame(frame);
+
+      if (now - lastFrame < FRAME_MS) return;
+
+      const elapsed = lastFrame === 0 ? 0 : Math.min(now - lastFrame, 120);
+
+      lastFrame = now;
+      scroll += (elapsed / 1000) * ROWS_PER_SECOND;
+      draw();
+    }
+
+    function setRunning(): void {
+      cancelAnimationFrame(frameHandle);
+      lastFrame = 0;
+
+      if (onScreen && !stillMotion.matches) frameHandle = requestAnimationFrame(frame);
+    }
+
+    new ResizeObserver(resize).observe(canvas);
+
+    new IntersectionObserver((entries) => {
+      onScreen = entries.some((entry) => entry.isIntersecting);
+      setRunning();
+    }).observe(canvas);
+
+    new MutationObserver(() => {
+      palette = readPalette(canvas);
+      draw();
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+    stillMotion.addEventListener("change", setRunning);
+    resize();
+    setRunning();
+  }
+
+  for (const canvas of document.querySelectorAll<HTMLCanvasElement>("[data-code-field]")) startCodeField(canvas);
+</script>

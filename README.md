@@ -1,6 +1,6 @@
 # Kerpeten website
 
-The website and the docs of [Kerpeten](https://github.com/KerpetenSH/kerpeten), the code review CLI. It is built with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build). The `site` workflow builds it on a pull request and publishes it to GitHub Pages, at `https://kerpeten.sh`, on a push to `master`.
+The website and the docs of [Kerpeten](https://github.com/KerpetenSH/kerpeten), the open source code review harness, and of [harness-kit](https://github.com/KerpetenSH/harness-kit). It is built with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build). The `site` workflow builds it on a pull request and publishes it to GitHub Pages, at `https://kerpeten.sh`, on a push to `master`.
 
 ## The rule
 
@@ -21,15 +21,22 @@ bun run dev
 
 | Address | File |
 | --- | --- |
-| `/` | `src/pages/index.astro`, the landing page; its sample output is `src/data/review-sample.txt` |
+| `/` | `src/pages/index.astro`, the start page; its example is `src/components/MarkedDiff.astro`, its background is `src/components/CodeField.astro` |
 | `/docs/` | `src/content/docs/docs/index.md`, the Getting started page |
-| `/docs/<name>/` | `src/content/docs/docs/<name>.md` |
+| `/docs/<name>/` | `src/content/docs/docs/<name>.md`, or `<name>/index.md` |
+| `/llms.txt`, `/llms-full.txt`, `/raw/...` | Written by `scripts/generate-llms.ts` before every build; not in git |
 
-The order of the pages in the sidebar is `DOC_PAGES` in `src/navigation.ts`.
+The docs have four sections: Kerpeten, CI/CD, harness-kit and API. `DOC_SECTIONS` in `src/navigation.ts` lists the pages of each one in order. The sidebar, the links of the start page and `llms.txt` are all built from that list. The start page also shows the `summary` of a section.
+
+The look is in four files: `src/styles/tokens.css` (the colors and the two fonts, for both themes), `src/styles/backdrop.css` (the grain and the glow behind every page), `src/styles/landing.css` (the start page) and `src/styles/docs.css` (the docs).
+
+The fonts are Hanken Grotesk for text and headings and Commit Mono for code, both from Fontsource. Headings use the text font at weight 650; there is no separate heading font.
+
+The start page has a drawn background: a sheet of code that goes into the distance, with some lines marked in orange. `src/components/CodeField.astro` draws it on a canvas with its own script and no library. It takes its colors from `tokens.css`, stops when it is off screen, and stands still with `prefers-reduced-motion`.
 
 ## Change or add a docs page
 
-A docs page is a Markdown file with a `title` and a `description`:
+A docs page is a Markdown file with a `title` and a `description`. Both are needed: `llms.txt` takes its line for the page from the description, and the build stops when one is missing.
 
 ```md
 ---
@@ -42,8 +49,13 @@ The text of the page. It has no `# ` heading of its own: the title is shown as t
 
 - Link to another page with its address, such as `[Configuration](/docs/configuration/#limits)`. The build stops when the page or the heading is not there.
 - Link to a file of Kerpeten with its full address, such as `https://github.com/KerpetenSH/kerpeten/blob/master/RELEASING.md`.
-- For a new page, add the file, then add `"docs/<name>"` to `DOC_PAGES` in `src/navigation.ts`.
-- The landing page and the Getting started page repeat some facts: the install commands, the providers, the steps of a review, the status note. Change both when one of these changes.
+- For a new page, add the file, then add its address without the slashes at the ends, such as `"docs/ci/gitlab-ci"`, to its section in `DOC_SECTIONS`.
+- The start page shows the first `yaml` example of `docs/ci/github-actions.md`, so keep the main workflow first on that page.
+- The start page and the Getting started page repeat some facts: the install command, the providers, the steps of a review, the status note. Change both when one of these changes.
+
+## Animations
+
+Write an animation in one line with its name, such as `animation: mark-sweep 650ms ease-out both`. A line without a name, with the name set by another rule, is turned into `animation: none` by the build, and the animation then shows in `bun run dev` only.
 
 ## License
 

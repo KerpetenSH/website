@@ -1,0 +1,82 @@
+---
+const file = "src/flows/partialRefund.ts";
+
+const before = [
+  { n: 5, text: "export const partialRefund = defineFlow({" },
+  { n: 6, text: '  id: "partialRefund",' },
+  { n: 7, text: "  run(payment: Payment, requested: number): number {" },
+  { n: 8, text: '    if (requested <= 0) throw new Error("the amount must be positive");' },
+  { n: 9, text: "" },
+];
+
+const marked = { n: 10, text: "    const fee = requested * HANDLING_FEE;" };
+
+const after = [
+  { n: 11, text: "" },
+  { n: 12, text: "    return requested - fee;" },
+  { n: 13, text: "  }," },
+  { n: 14, text: "});" },
+];
+---
+
+<figure class="diff">
+  <figcaption>
+    <span class="diff-file">{file}</span>
+    <span class="diff-cmd">kerpeten review --dry-run</span>
+  </figcaption>
+  <div class="diff-body">
+    {
+      before.map((line) => (
+        <div class="diff-line">
+          <span class="diff-n">{line.n}</span>
+          <span class="diff-sign">+</span>
+          <code>{line.text}</code>
+        </div>
+      ))
+    }
+    <div class="diff-line diff-marked">
+      <span class="diff-n">{marked.n}</span>
+      <span class="diff-sign">+</span>
+      <code><span class="mark">{marked.text.trimStart()}</span></code>
+    </div>
+    <div class="note">
+      <p class="note-title">
+        <span class="note-kind">bug</span>
+        The handling fee is not rounded down to whole cents.
+      </p>
+      <dl>
+        <div>
+          <dt>Reviewer</dt>
+          <dd>
+            For a request of 100 cents the 1.5% fee is taken as 1.5 cents instead of being rounded down to 1 cent. The
+            flow returns 98.5 cents instead of 99.
+          </dd>
+        </div>
+        <div>
+          <dt>Fix</dt>
+          <dd>Round the handling fee down to whole cents before you take it from the refund.</dd>
+        </div>
+        <div>
+          <dt>Judge</dt>
+          <dd>
+            <span class="note-verdict">verified</span>, priority P1. A request of 100 cents passes the check for a
+            positive amount, and the fee of 1.5 cents is taken without rounding.
+          </dd>
+        </div>
+        <div>
+          <dt>Score</dt>
+          <dd>70 of 100: planned as a comment on this line.</dd>
+        </div>
+      </dl>
+    </div>
+    {
+      after.map((line) => (
+        <div class="diff-line">
+          <span class="diff-n">{line.n}</span>
+          <span class="diff-sign">+</span>
+          <code>{line.text}</code>
+        </div>
+      ))
+    }
+  </div>
+</figure>
