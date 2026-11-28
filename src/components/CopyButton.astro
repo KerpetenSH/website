@@ -9,5 +9,6 @@ const { text, label } = Astro.props;
 
 <button class="copy" type="button" data-copy={text} aria-label={label}>
   <span class="copy-idle">Copy</span>
-  <span class="copy-done" aria-live="polite">Copied</span>
+  <span class="copy-done">Copied</span>
+  <span class="copy-failed">Not copied</span>
 </button>
