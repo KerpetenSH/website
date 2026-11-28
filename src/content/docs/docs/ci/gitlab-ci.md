@@ -42,7 +42,9 @@ kerpeten:
 
 ## With the title and the description
 
-With `--mr` Kerpeten reads the merge request itself, through `glab`. The reviewer then gets the title and the description, and the output has the [comment plan](/docs/reviewing/#the-comment-plan). The job needs two more things:
+With `--mr` Kerpeten reads the merge request itself, through `glab`. The reviewer then gets the title and the description, and the output has the [comment plan](/docs/reviewing/#the-comment-plan).
+
+The job needs two more things:
 
 - `glab` in the image. The example installs its Debian package.
 - A token that can read the merge request, as a masked variable named `GITLAB_TOKEN`. A project access token with the scope `read_api` is enough.
@@ -77,7 +79,9 @@ On gitlab.com `glab` takes the token from `GITLAB_TOKEN`. On your own GitLab hos
 
 ## Merged results pipelines
 
-A project with merged results pipelines checks out a merge commit, not the last commit of the merge request. `--mr` stops there, because `HEAD` is another commit. Use `--base` with the last commit of the target branch, which GitLab gives in such a pipeline:
+A project with merged results pipelines checks out a merge commit, and `HEAD` is then another commit than the last one of the merge request. `--mr` stops there.
+
+Use `--base` with the last commit of the target branch, which GitLab gives in such a pipeline:
 
 ```yaml
   script:
@@ -99,4 +103,5 @@ A review with findings ends with exit code 0. To make the job fail when a findin
 
 ## Another provider or endpoint
 
-The key variable follows the provider in `.kerpeten.yml`. A model with its own `base_url` also needs the variable `KERPETEN_TRUSTED_ENDPOINTS`; [Configuration](/docs/configuration/#another-endpoint) says what to put there.
+- The key variable follows the provider in `.kerpeten.yml`.
+- A model with its own `base_url` also needs the variable `KERPETEN_TRUSTED_ENDPOINTS`. [Configuration](/docs/configuration/#another-endpoint) says what to put there.

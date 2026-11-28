@@ -55,7 +55,7 @@ jobs:
 
 ## Without the GitHub CLI
 
-`--base` needs only git. The reviewer then gets the commit messages instead of the title and the description, and there is no comment plan:
+`--base` needs only git. Replace the review step with this one:
 
 ```yaml
       - name: Review
@@ -64,11 +64,13 @@ jobs:
         run: kerpeten review --dry-run --base ${{ github.event.pull_request.base.sha }}
 ```
 
-`pull-requests: read` and `GH_TOKEN` are not needed then.
+- The reviewer gets the commit messages instead of the title and the description.
+- There is no comment plan.
+- `pull-requests: read` and `GH_TOKEN` are not needed.
 
 ## Keep the result as a file
 
-`--json` prints the whole result as JSON. This step uploads it as an artifact of the run:
+`--json` prints the whole result as JSON. These steps upload it as an artifact of the run:
 
 ```yaml
       - name: Review
@@ -93,4 +95,5 @@ A review with findings ends with exit code 0. To make the job fail when a findin
 
 ## Another provider or endpoint
 
-The key variable follows the provider in `.kerpeten.yml`: `OPENAI_API_KEY` for `openai`, `OPENROUTER_API_KEY` for `openrouter`. A model with its own `base_url` also needs `KERPETEN_TRUSTED_ENDPOINTS` in `env`; [Configuration](/docs/configuration/#another-endpoint) says what to put there.
+- The key variable follows the provider in `.kerpeten.yml`: `OPENAI_API_KEY` for `openai`, `OPENROUTER_API_KEY` for `openrouter`.
+- A model with its own `base_url` also needs `KERPETEN_TRUSTED_ENDPOINTS` in `env`. [Configuration](/docs/configuration/#another-endpoint) says what to put there.

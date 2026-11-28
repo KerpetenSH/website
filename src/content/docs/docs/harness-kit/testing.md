@@ -3,7 +3,9 @@ title: Testing
 description: "How to test code built on the kit: a command through the CLI, a harness in a test run, doubles for capabilities and a scripted model."
 ---
 
-The package has no test helpers of its own. It does not need many: the application takes its values as options, a run can be opened by hand, and a model is an interface. This page shows the ways the kit's own tests and Kerpeten's tests use, with `bun test` and the program of the earlier pages.
+The package has no test helpers of its own. A test uses what the kit already has: the application takes its values as options, a run can be opened by hand, and a model is an interface.
+
+The examples use `bun test` and the program of the earlier pages.
 
 ## Choosing a level
 
@@ -19,7 +21,15 @@ Test a rule about what the user sees at the command level: an exit code, a messa
 
 ## A command
 
-`HarnessApplication.create` takes what a test wants to replace: `io` for the printed lines and `instances` for the named values. `cli.run` gives the exit code.
+`HarnessApplication.create` takes what a test wants to replace:
+
+| Option | What it replaces |
+|---|---|
+| `io` | Where the printed lines go |
+| `instances` | The named values |
+| `overrides` | What is registered under a name, a component or an instance, with an object the test gives |
+
+`cli.run` gives the exit code.
 
 ```ts
 test("summarize without a key is a usage error", async () => {
@@ -46,8 +56,6 @@ test("summarize without a key is a usage error", async () => {
 ```
 
 This works because the program prints through the io and reads the environment from a named value. A component that calls `console.log` or reads `process.env` itself cannot be tested this way.
-
-`overrides` replaces what is registered under a name, a component or an instance, with an object the test gives.
 
 ## A scripted model
 
@@ -83,7 +91,8 @@ export class ScriptedLlm implements LlmAdapter {
 }
 ```
 
-It needs none of the model packages. It also skips what a real adapter does, such as the check of a call against the schema before the tool runs; the tool's own check still runs.
+- It needs none of the model packages.
+- It skips what a real adapter does, such as the check of a call against the schema before the tool runs. The tool's own check still runs.
 
 ## A test run
 
@@ -127,14 +136,14 @@ test("the harness reads the file and gives the summary", async () => {
 });
 ```
 
-The test names the run in the options of `harness.run`, and builds the harness with `new`. A harness that no container built makes its own tool objects the first time it runs. `log` is a logger that does nothing:
+- The test names the run in the options of `harness.run`, and builds the harness with `new`. A harness that no container built makes its own tool objects the first time it runs.
+- A run without a container refuses every class it was not given, with an error that names the class.
+- `log` is a logger that does nothing:
 
 ```ts
 const quiet = () => {};
 const log = { debug: quiet, info: quiet, warn: quiet };
 ```
-
-A run without a container refuses every class it was not given, with an error that names the class.
 
 ## One tool
 
@@ -215,9 +224,14 @@ test("the workflow runs with the double in place of the file", async () => {
 
 ## A run component or a flow step
 
-A run over a started container builds run components as a workflow's run does. `run.ready(Class)` gives the ready instance of one.
+A run over a started container builds run components as a workflow's run does.
 
-To call a flow step by hand, do what the workflow does: `run.prepare(step)` first, then `execute` inside the run. Without `prepare`, a `@Use` field of the step throws. Take the step from the container, not with `new`, so that its `@Inject` fields are set.
+| You want | Do this |
+|---|---|
+| A run component | `run.ready(Class)` gives the ready instance. |
+| To call a flow step by hand | Do what the workflow does: `run.prepare(step)` first, then `execute` inside the run. Without `prepare`, a `@Use` field of the step throws. |
+
+Take the step from the container and do not build it with `new`, so that its `@Inject` fields are set.
 
 ```ts
 test("a run component and a flow step by hand", async () => {
@@ -283,9 +297,9 @@ test("the harness works with a scripted model of the AI SDK", async () => {
 });
 ```
 
-The model is called twice: once in the tool phase, where it calls no tool, and once for the final answer. A tool call is a content part of type `tool-call` with a `toolCallId`, a `toolName` and the input as a JSON string, in an answer whose finish reason is `tool-calls`.
-
-The shape of a mock answer belongs to the AI SDK, not to the kit, and changes with the SDK's version.
+- The model is called twice: once in the tool phase, where it calls no tool, and once for the final answer.
+- A tool call is a content part of type `tool-call` with a `toolCallId`, a `toolName` and the input as a JSON string, in an answer whose finish reason is `tool-calls`.
+- The shape of a mock answer belongs to the AI SDK and changes with the SDK's version.
 
 ## What the tests of this page import
 

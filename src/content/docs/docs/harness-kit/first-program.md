@@ -3,31 +3,34 @@ title: A first program
 description: "The smallest working program on harness-kit: a capability, a tool, a harness, a flow step, a workflow and the code that starts them."
 ---
 
-This page builds a program that has a model read a text file and summarize it in one sentence. It has one class of each kind a harness needs. [Install](/docs/harness-kit/#install) the kit and the model packages first.
+This page builds a program in which a model reads a text file and summarizes it in one sentence:
 
 ```sh
 bun main.ts notes.txt <model-id>
 ```
 
-The files of the program:
+[Install](/docs/harness-kit/#install) the kit and the model packages first.
 
-```text
-TextFile.ts
-schemas.ts
-types.ts
-ReadLinesTool.ts
-SummaryHarness.ts
-SummaryStep.ts
-SummaryWorkflow.ts
-main.ts
-tsconfig.json
-```
+The program has one class of each kind a harness needs:
+
+| File | Kind | What it does |
+|---|---|---|
+| `TextFile.ts` | Capability | Reads lines of the file |
+| `schemas.ts`, `types.ts` | | The zod schemas and the types |
+| `ReadLinesTool.ts` | Tool | Lets the model read lines |
+| `SummaryHarness.ts` | Harness | The model with the tool |
+| `SummaryStep.ts` | Flow step | Runs the harness |
+| `SummaryWorkflow.ts` | Workflow | Runs the flow step and gives the summary |
+| `main.ts` | | Starts the program |
+| `tsconfig.json` | | The [TypeScript settings](/docs/harness-kit/#typescript-settings) |
 
 ## A capability
 
 A capability is the kind of class that reaches outside the program. This one reads a file.
 
-It belongs to one run (`scope: "run"`) and reads the one file the run is about: `@RunValue("path")` gives it the `path` of the workflow's input. The model cannot name another file. Its `permission` is the word a run must be given before a tool gets this capability.
+- `permission` is the word a run must be given before a tool gets this capability.
+- `scope: "run"` means it belongs to one run.
+- `@RunValue("path")` gives it the `path` of the workflow's input. So it reads the one file the run is about, and the model cannot name another file.
 
 `TextFile.ts`
 
@@ -91,9 +94,11 @@ export interface SummaryInput {
 
 ## A tool
 
-A tool is something the model can call. It takes the capability with `@Use`. The kit checks the input against the schema before `execute` runs, so `execute` gets parsed data.
+A tool is something the model can call.
 
-A `ToolError` is an answer to the model, not a failure of the program: the model reads the message and can go on.
+- It takes the capability with `@Use`.
+- The kit checks the input against the schema before `execute` runs, so `execute` gets parsed data.
+- A `ToolError` is an answer to the model and does not fail the program. The model reads the message and can go on.
 
 `ReadLinesTool.ts`
 
@@ -124,9 +129,12 @@ export class ReadLinesTool {
 
 ## A harness
 
-A harness is a model with tools on one request. It lists its tools and every permission those tools use. Its two type arguments are the request, here the path, and the answer.
+A harness is a model with tools on one request.
 
-With the kit's model adapters, `instructions` is the system text and `context` is the first user message. After the model has stopped calling tools, the harness sends `finalizeRequest` and reads the answer by the `output` schema.
+- It lists its tools and every permission those tools use.
+- Its two type arguments are the request, here the path, and the answer.
+- With the kit's model adapters, `instructions` is the system text and `context` is the first user message.
+- After the model has stopped calling tools, the harness sends `finalizeRequest` and reads the answer by the `output` schema.
 
 `SummaryHarness.ts`
 
@@ -155,7 +163,8 @@ export class SummaryHarness extends HarnessBase<string, Summary> {
 
 A flow step is one step of a workflow. It takes the harness with `@Inject`, runs it and returns the fields it adds to the state.
 
-The limits are absolute times: the model may call tools until `stepDeadline`, and its final answer must be there by `finalizeDeadline`. `run.value` is `undefined` when the model gave no final answer.
+- The limits are absolute times. The model may call tools until `stepDeadline`, and its final answer must be there by `finalizeDeadline`.
+- `run.value` is `undefined` when the model gave no final answer.
 
 `SummaryStep.ts`
 
@@ -189,7 +198,10 @@ export class SummaryStep extends FlowStepBase {
 
 ## A workflow
 
-A workflow runs its flow steps in order over one state and builds the result from the final state. Its three type arguments are the input, the final state and the result. `After<typeof SummaryStep>` is the state after that step ran: what the step took plus what it added.
+A workflow runs its flow steps in order over one state and builds the result from the final state.
+
+- Its three type arguments are the input, the final state and the result.
+- `After<typeof SummaryStep>` is the state after that step ran: what the step took plus what it added.
 
 `SummaryWorkflow.ts`
 
@@ -250,7 +262,7 @@ try {
 }
 ```
 
-Run it from the directory that holds `tsconfig.json`, with the [TypeScript settings](/docs/harness-kit/#typescript-settings) the kit needs:
+Run it from the directory that holds `tsconfig.json`:
 
 ```sh
 ANTHROPIC_API_KEY=<key> bun main.ts notes.txt <model-id>
@@ -268,7 +280,9 @@ It prints the one-sentence summary. With an empty key, `fromSettings` throws `th
 
 ## Where to go next
 
-- Make the workflow a command with flags and an exit code: [Workflows, commands and the CLI](/docs/harness-kit/workflows/).
-- Give a run less than every permission: [Runs and permissions](/docs/harness-kit/runs/).
-- Read what a harness run reports when it hits a limit: [Tools, harnesses and contexts](/docs/harness-kit/harnesses/).
-- Test the program without a model: [Testing](/docs/harness-kit/testing/).
+| You want to | Read |
+|---|---|
+| Make the workflow a command with flags and an exit code | [Workflows, commands and the CLI](/docs/harness-kit/workflows/) |
+| Give a run less than every permission | [Runs and permissions](/docs/harness-kit/runs/) |
+| Read what a harness run reports when it hits a limit | [Tools, harnesses and contexts](/docs/harness-kit/harnesses/) |
+| Test the program without a model | [Testing](/docs/harness-kit/testing/) |

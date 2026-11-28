@@ -1,6 +1,6 @@
 ---
 title: Workflows, commands and the CLI
-description: "Flow steps and the typed state, what happens when a workflow runs, how a workflow becomes a command, the command line and exit codes."
+description: "How flow steps make a workflow, and how a workflow becomes a command of a CLI with an exit code."
 ---
 
 A workflow is a chain of flow steps over one state. A workflow with a `command` in its spec is a command, and a CLI is a program whose commands are such workflows.
@@ -11,7 +11,7 @@ This page turns the program of [A first program](/docs/harness-kit/first-program
 notes summarize --file notes.txt --model <model-id>
 ```
 
-It keeps `TextFile`, `ReadLinesTool` and `SummaryHarness`. The classes below replace `SummaryStep`, `SummaryWorkflow` and `main.ts`.
+It keeps `TextFile`, `ReadLinesTool` and `SummaryHarness`. Three flow steps, a workflow that is also the command, a CLI and `notes.ts` replace `SummaryStep`, `SummaryWorkflow` and `main.ts`.
 
 ## A flow step
 
@@ -53,6 +53,8 @@ export interface SummarizeInput {
 export type Env = Readonly<Record<string, string | undefined>>;
 ```
 
+The rules of a flow step:
+
 - `description` is one plain sentence that says what the step does.
 - `execute` takes the state so far. The first step of a workflow takes the workflow's input type.
 - `execute` returns the fields it adds, as a plain object: `return { llm, log };`. It returns `{}` when it adds nothing.
@@ -61,7 +63,7 @@ export type Env = Readonly<Record<string, string | undefined>>;
 - To end the workflow early, `return this.end(result)`. The later steps and `finish` do not run. The result must have the workflow's result type.
 - `this.run` is the run the step executes in. `this.command` is the command a CLI is running. Both throw when read outside.
 
-The next step names its place in the chain with `After<typeof ModelStep>`: the state after `ModelStep` ran, which is what that step took plus what it added. A step that needs the step before it only as a type imports it with `import type`.
+The next step names its place in the chain with `After<typeof ModelStep>`. That is the state after `ModelStep` ran: what that step took plus what it added. A step that needs the step before it only as a type imports it with `import type`.
 
 `SummarizeStep.ts`
 
@@ -157,6 +159,8 @@ export class SummarizeCommand extends WorkflowBase<SummarizeInput, After<typeof 
 
 The three type arguments of `WorkflowBase` are the input, the final state and the result. The final state is `After<typeof LastStep>`. `finish(state)` builds the result from the final state.
 
+### The chain is checked by the compiler
+
 `@Workflow` checks the chain when the program is compiled:
 
 - each step finds the fields it takes,
@@ -164,11 +168,22 @@ The three type arguments of `WorkflowBase` are the input, the final state and th
 - the steps reach the final state,
 - an early end carries the workflow's result.
 
-A broken chain is a type error on the `@Workflow` line. Its message names a marker type with the step and the problem. Without `ModelStep` in the list above, the compiler names `FlowStepNeedsMore<typeof SummarizeStep, "llm" | "log">`: `SummarizeStep` needs `llm` and `log`, and no step before it adds them.
+A broken chain is a type error on the `@Workflow` line. Its message names a marker type with the step and the problem.
 
-The other marker types are `FlowStepAddsTwice`, `NoStepAdds`, `FlowStepEndsWithOtherResult` and `StepsNeedTupleType`. The last one means that the step list has the type of an array, which names neither the steps nor their order: write the list in the decorator, or declare it elsewhere with `as const`.
+| Marker type | What it means |
+|---|---|
+| `FlowStepNeedsMore<typeof SummarizeStep, "llm" \| "log">` | `SummarizeStep` needs `llm` and `log`, and no step before it adds them. The compiler names this one when `ModelStep` is not in the list above. |
+| `StepsNeedTupleType` | The step list has the type of an array, which names neither the steps nor their order. Write the list in the decorator, or declare it elsewhere with `as const`. |
+| `FlowStepAddsTwice`, `NoStepAdds`, `FlowStepEndsWithOtherResult` | The other marker types. |
 
-The state is a plain record. It keeps the own fields of the input and of what each step returns, and no getter or method of a class. So the input and what a step returns are plain objects, written with `{}`. `run` throws on an input that is an instance of a class or an array, without asking `rescue`, and a step that returns one ends the workflow with an error.
+### The state is a plain record
+
+- The state keeps the own fields of the input and of what each step returns, and no getter or method of a class.
+- So the input and what a step returns are plain objects, written with `{}`.
+- `run` throws on an input that is an instance of a class or an array, without asking `rescue`.
+- A step that returns one ends the workflow with an error.
+
+### A workflow as a step
 
 A workflow may be listed in the `steps` of another. It runs to its own result, and the fields of that result join the outer state, so its result is a plain object too. Its inner state stays hidden.
 
@@ -198,7 +213,10 @@ A workflow may override these:
 
 ## A command
 
-A workflow with a `command` in its spec is a command. Its result type is `number`: the exit code. A workflow without one is internal: it runs as a step of another workflow or when code calls its `run`.
+| Workflow | What it is |
+|---|---|
+| With a `command` in its spec | A command. Its result type is `number`: the exit code. |
+| Without one | Internal. It runs as a step of another workflow or when code calls its `run`. |
 
 The fields of `command`:
 
@@ -212,6 +230,8 @@ The fields of `command`:
 
 A command takes no positional arguments other than the action word. The workflow's `description` is the command's description in the usage.
 
+### Reading the command line
+
 `commandInput(args)` reads the parsed line:
 
 | Call | What it gives |
@@ -223,7 +243,9 @@ A command takes no positional arguments other than the action word. The workflow
 
 A line the command cannot take throws a `UsageError`. The CLI prints its message and the usage and exits with 2.
 
-A `oneOf` group looks like this in a spec. The flags need no entry in `options`, and a flag with the name of an option throws when the class is defined.
+### One flag of a group
+
+A `oneOf` group looks like this in a spec:
 
 ```ts
 command: {
@@ -233,6 +255,8 @@ command: {
   oneOf: { flags: ["loud", "quiet"], fallback: "quiet", label: "volume" },
 },
 ```
+
+The flags need no entry in `options`. A flag with the name of an option throws when the class is defined.
 
 For a CLI named `demo`, the usage shows the flags in the line of the command and a note below the list:
 
@@ -254,7 +278,12 @@ import { SummarizeCommand } from "./SummarizeCommand";
 export class NotesCli extends CliBase {}
 ```
 
-`cli.run(argv)` takes the arguments after the program name and gives the exit code. It runs a command line in four steps: it parses the arguments by the command spec, has the workflow turn them into its input with `commandInput`, runs the workflow, and returns its result.
+`cli.run(argv)` takes the arguments after the program name and gives the exit code. It runs a command line in four steps:
+
+1. It parses the arguments by the command spec.
+2. The workflow turns them into its input with `commandInput`.
+3. It runs the workflow.
+4. It returns the workflow's result.
 
 `--help`, `-h` and `help` print the usage. `--version` and `-v` print the version. `cli.usage` is the usage text:
 
@@ -308,7 +337,12 @@ async function main(argv: readonly string[]): Promise<number> {
 process.exit(await main(process.argv.slice(2)));
 ```
 
-When the container starts, the CLI takes its commands in the order of `commands`. It stops the start when one of them is not registered, has no `command`, has the command name of another, or is listed by another CLI.
+When the container starts, the CLI takes its commands in the order of `commands`. It stops the start when one of them:
+
+- is not registered,
+- has no `command`,
+- has the command name of another, or
+- is listed by another CLI.
 
 ## The command a step runs in
 
@@ -344,15 +378,20 @@ The kit never returns `ExitCode.FAILED` itself. It is there for the commands and
 
 ## How an error ends a command
 
-The kit does not turn a thrown error into an exit code. `cli.run` catches only the errors of the parse and of `commandInput`. An error that no `rescue` turns into a result leaves `cli.run` as a thrown error. So a failure the user can cause becomes an exit code in one of two ways.
+The kit does not turn a thrown error into an exit code:
 
-In a flow step, report and end with the code:
+- `cli.run` catches only the errors of the parse and of `commandInput`.
+- An error that no `rescue` turns into a result leaves `cli.run` as a thrown error.
+
+So a failure the user can cause becomes an exit code in one of two ways.
+
+**In a flow step**, report and end with the code:
 
 ```ts
 if (apiKey === undefined) return this.end(this.command.fail(ExitCode.USAGE, "ANTHROPIC_API_KEY is not set"));
 ```
 
-In the workflow, override `rescue` for the errors that steps throw, also the steps of a workflow listed as a step:
+**In the workflow**, override `rescue` for the errors that steps throw, also the steps of a workflow listed as a step:
 
 ```ts
 protected override rescue(error: unknown): number {
@@ -360,6 +399,6 @@ protected override rescue(error: unknown): number {
 }
 ```
 
-An error class of the program can carry the kind of failure from a step to `rescue`, so that a wrong input becomes 2 and everything else 1. Let `rescue` throw what it does not know, as the default does.
-
-A run component whose build failed ends the workflow with that error, also when a flow step caught it. `rescue` gets it like any other error, and a workflow around this one still ends with it.
+- An error class of the program can carry the kind of failure from a step to `rescue`, so that a wrong input becomes 2 and everything else 1.
+- Let `rescue` throw what it does not know, as the default does.
+- A run component whose build failed ends the workflow with that error, also when a flow step caught it. `rescue` gets it like any other error, and a workflow around this one still ends with it.

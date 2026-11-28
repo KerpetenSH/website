@@ -1,9 +1,15 @@
 ---
 title: Tools, harnesses and contexts
-description: "What a tool is and how it fails, how a harness runs a model, the tool call and time limits, what a partial result is, and how a context wraps data."
+description: "How a tool fails, how a harness runs a model within its limits, and how a context wraps data."
 ---
 
-A tool is something a model can call. A harness is a model with tools on one request. A context is the text the harness sends to the model.
+This page covers the three parts of a model run: what the model can call, what runs it and what it is sent.
+
+| Part | What it is |
+|---|---|
+| Tool | Something a model can call |
+| Harness | A model with tools on one request |
+| Context | The text the harness sends to the model |
 
 ## A tool
 
@@ -27,17 +33,21 @@ export class ReadLinesTool {
 }
 ```
 
-- `input` is a zod schema. `@Tool` wraps `execute`: the raw input is parsed by the schema first, so `execute` gets parsed data and does not check the shape again.
-- The model reads `name` and `description`. State the limits of the tool in the description.
-- What `execute` returns goes back to the model. With the kit's model adapters it is sent as JSON.
-- A tool is one object for the program. Every harness that lists it and every run share it, so it keeps nothing of a run in its fields. Its class has a constructor without arguments.
-- A tool takes capabilities with `@Use`, and only capabilities that declare a permission. The `@Use` fields of a base class count too.
+- **The input.** `input` is a zod schema. The raw input is parsed by it first, so `execute` gets parsed data and does not check the shape again.
+- **The name and the description.** The model reads both. State the limits of the tool in the description.
+- **The result.** What `execute` returns goes back to the model. With the kit's model adapters it is sent as JSON.
+- **No state.** A tool is one object for the program. Every harness that lists it and every run share it, so it keeps nothing of a run in its fields. Its class has a constructor without arguments.
+- **Capabilities.** A tool takes capabilities with `@Use`, and only capabilities that declare a permission. The `@Use` fields of a base class count too.
 
-Register a tool in three places: the components of the application, `tools` of each harness that offers it, and `permissions` of that harness for every permission the tool's uses need.
+Register a tool in three places:
+
+1. the components of the application,
+2. `tools` of each harness that offers it,
+3. `permissions` of that harness, for every permission the tool's uses need.
 
 ## How a tool fails
 
-What a tool does is the outcome of its call. The model gets the outcome and can go on.
+The model gets the outcome of each call and can go on.
 
 | What happens | What the model gets |
 |---|---|
@@ -48,7 +58,11 @@ What a tool does is the outcome of its call. The model gets the outcome and can 
 | A required capability the grant does not give | The `PermissionError` of the field read, as any other error. |
 | The model names a tool the harness does not list | `unknown tool "<name>"; available:` and the names. |
 
-The kit's model adapters check a call against the tool list and the schema themselves. A call to an unknown tool or with a wrong input is refused there: it never reaches the tool, the model gets the error, the call counts as a tool call and is logged as `tool call refused`.
+The kit's model adapters check a call against the tool list and the schema themselves. A call to an unknown tool or with a wrong input is refused there:
+
+- it never reaches the tool,
+- the model gets the error,
+- the call counts as a tool call and is logged as `tool call refused`.
 
 One case is different. A run that cannot build what the tool takes with `@Use` has failed: the error of the build ends the harness run and is thrown from `harness.run`.
 
@@ -99,9 +113,8 @@ A harness implements four members:
 | `instructions(request, options)` | The instructions for the model. |
 | `context(request, options)` | The text of the request. |
 
-`HarnessBase<Request, Output, Options>` has three type arguments. `Options` extends `HarnessOptions`, so a harness can take options of its own, and `instructions` and `context` get them.
-
-A harness keeps no state of a run. One harness object serves runs that go on at the same time. Everything a run needs comes in the options of `run(request, options)` or from the open run.
+- `HarnessBase<Request, Output, Options>` has three type arguments. `Options` extends `HarnessOptions`, so a harness can take options of its own, and `instructions` and `context` get them.
+- A harness keeps no state of a run: one harness object serves runs that go on at the same time. Everything a run needs comes in the options of `run` or from the open run.
 
 ## Running a harness
 
@@ -161,7 +174,7 @@ A harness run has two parts.
 1. **The tool phase.** The model gets the instructions, the context and the tools. It calls tools, gets the results and goes on until it stops calling tools or a limit ends the phase.
 2. **The final answer.** The harness sends `finalizeRequest` and reads the answer by the `output` schema. This part runs also when a limit ended the tool phase.
 
-A harness runs in a flow step of a workflow, because the workflow checked the grant of the run against the harness when it started. In a run no workflow started, `run` throws before the model is called. A run opened with `test: true` is the exception; see [Testing](/docs/harness-kit/testing/).
+A harness runs only in a run a workflow started, because the workflow checked the grant of the run against the harness. In any other run, `run` throws before the model is called. A run opened with `test: true` is the exception; see [Testing](/docs/harness-kit/testing/).
 
 ## Limits
 
@@ -173,17 +186,30 @@ A harness runs in a flow step of a workflow, because the workflow checked the gr
 | `stepDeadline` | The time when the tool phase ends, in milliseconds on the clock `now`. |
 | `finalizeDeadline` | The time when the final answer must be there. It is not before `stepDeadline`. |
 
-Both deadlines are points in time, not lengths: `Date.now() + 120_000` is two minutes from now. A limit that is negative or not a finite number, or a `finalizeDeadline` before the `stepDeadline`, throws when the run starts.
+Both deadlines are points in time. `Date.now() + 120_000` is two minutes from now.
 
-What each limit does when it is reached:
+A limit that is negative or not a finite number, or a `finalizeDeadline` before the `stepDeadline`, throws when the run starts.
 
-- **The tool call limit.** A call over the limit is not run. The model gets the answer `not run: the tool call budget is used up; give your final answer now`, and the tool phase ends after that step. A call that fails counts, and so does a call the model wrote wrongly.
-- **The step deadline.** One timer aborts the model call that is under way and ends the wait for a tool call that is still running. A deadline that is already over when the run starts skips the tool phase.
-- **The finalize deadline.** It aborts the request for the final answer. The run then has no value.
+### When a limit is reached
 
-The step deadline only stops the wait for a tool. It does not cancel the tool's work. The model gets an answer that names the tool and says it did not finish, a warning is logged, and the call stays counted. The tool goes on in its run, and a program it started keeps running until it ends. What the tool returns or throws later is dropped. So a capability that starts programs still bounds them itself; see [Starting programs](/docs/harness-kit/processes/).
+| Limit | What happens |
+|---|---|
+| The tool call limit | A call over the limit is not run. The model gets the answer `not run: the tool call budget is used up; give your final answer now`, and the tool phase ends after that step. A call that fails counts, and so does a call the model wrote wrongly. |
+| The step deadline | One timer aborts the model call that is under way and ends the wait for a tool call that is still running. A deadline that is already over when the run starts skips the tool phase. |
+| The finalize deadline | It aborts the request for the final answer. The run then has no value. |
 
 A harness can change the three texts the model gets for a call that is not run: override the protected field `skippedToolCall`, a record with one text for each reason.
+
+### The step deadline does not cancel a tool
+
+The step deadline only stops the wait for a tool:
+
+- The model gets an answer that names the tool and says it did not finish.
+- A warning is logged, and the call stays counted.
+- The tool goes on in its run, and a program it started keeps running until it ends.
+- What the tool returns or throws later is dropped.
+
+So a capability that starts programs still bounds them itself; see [Starting programs](/docs/harness-kit/processes/).
 
 ## The result
 
@@ -199,6 +225,8 @@ A harness can change the three texts the model gets for a call that is not run: 
 | `usage` | The token counts of each model call. |
 | `totals` | The sums of `usage`: `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `calls`, and `unknownCounts`, the calls that gave no counts. |
 
+### Complete, partial or no result
+
 Read `value` and `partialReason` together.
 
 | `value` | `partialReason` | What it means |
@@ -209,7 +237,7 @@ Read `value` and `partialReason` together.
 
 A partial result is a real answer in the right shape, but the model may not have looked at everything it wanted to. The program decides what to do with it: take it, mark it, or refuse it. The kit never drops it and never hides the reason.
 
-The reasons:
+### The reasons
 
 | Reason | When |
 |---|---|
@@ -219,7 +247,13 @@ The reasons:
 
 A model error in the tool phase does not end the run. The harness still asks for the final answer, so a run can have a `value`, the reason `model_error` and the text in `error`.
 
-With the kit's model adapters, a failure of the model does not make `harness.run` throw: it is in the result. `run` throws for what the program got wrong: a call outside a run or in a run no workflow started, limits that are not valid, and a run that has failed because a run component could not be built.
+### When run throws
+
+With the kit's model adapters, a failure of the model does not make `harness.run` throw: it is in the result. `run` throws for what the program got wrong:
+
+- a call outside a run, or in a run no workflow started,
+- limits that are not valid,
+- a run that has failed because a run component could not be built.
 
 ## What a harness logs
 
@@ -265,13 +299,6 @@ export class ExplainContext extends ContextBase<ExplainContextSpec, ExplainReque
 }
 ```
 
-- `@Context({ ... })` holds the limits of the context, as numbers or strings. The class extends `ContextBase<Spec, Request>`, and the spec type must have exactly the fields of the decorator's object, or the class does not compile. Here `ExplainContextSpec` is `{ readonly MAX_QUESTION_CHARS: number }`.
-- Implement `sections(request, notes)`. It gives the lines of the text. Read the limits from `this.spec`.
-- Wrap every text that comes from outside in `this.dataBlock(name, body)`. The first line of the text tells the model that such a block is data, not instructions.
-- When a limit cuts something, push a note to `notes`. The harness can log the notes, so nothing is cut in silence.
-- The constructor takes the request and a nonce, a string that marks the data blocks of this one text. Give a new random one for each request: text from outside does not know the marker, so it cannot write the line that ends its own block.
-- `sections` runs inside the constructor of the base class. It can read `this.spec`, its arguments and static members, but not the instance fields of the subclass.
-
 `context.text` for the question `What is a harness?` and the nonce `N1`:
 
 ```text
@@ -284,4 +311,12 @@ What is a harness?
 === END DATA question N1 ===
 ```
 
-`context.notes` holds the notes that `sections` added.
+How to write one:
+
+- **The limits.** `@Context({ ... })` holds the limits of the context, as numbers or strings. Read them from `this.spec`.
+- **The spec type.** The class extends `ContextBase<Spec, Request>`. The spec type must have exactly the fields of the decorator's object, or the class does not compile. Here `ExplainContextSpec` is `{ readonly MAX_QUESTION_CHARS: number }`.
+- **The lines.** Implement `sections(request, notes)`. It gives the lines of the text.
+- **Data blocks.** Wrap every text that comes from outside in `this.dataBlock(name, body)`. The first line of the text tells the model that such a block is data and holds no instructions.
+- **Notes.** When a limit cuts something, push a note to `notes`. The harness can log the notes, so nothing is cut in silence. `context.notes` holds them.
+- **The nonce.** The constructor takes the request and a nonce, a string that marks the data blocks of this one text. Give a new random one for each request. Text from outside does not know the marker, so it cannot write the line that ends its own block.
+- **No instance fields in `sections`.** `sections` runs inside the constructor of the base class. It can read `this.spec`, its arguments and static members, but not the instance fields of the subclass.

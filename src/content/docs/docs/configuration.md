@@ -1,11 +1,9 @@
 ---
 title: Configuration
-description: "The settings in .kerpeten.yml: models, keys, other endpoints, the platform, the comment language, ignored files, limits and thresholds."
+description: "The settings in .kerpeten.yml: models, keys, other endpoints, the platform, limits and thresholds."
 ---
 
-Kerpeten reads its settings from `.kerpeten.yml` in the root of the repository you review. `kerpeten init` asks a few questions and writes the file for you; it never changes a `.kerpeten.yml` that is already there. Commit the file so that everyone on the project reviews with the same settings.
-
-You can also write the file by hand. Only `models` is required:
+Kerpeten reads its settings from `.kerpeten.yml` in the root of the repository you review. Only `models` is required:
 
 ```yaml
 models:
@@ -16,66 +14,121 @@ models:
     provider: anthropic
     model: <model-id>
 ```
+
+- `kerpeten init` writes the file for you from a few questions, or you write it by hand. `init` never changes a `.kerpeten.yml` that is already there.
+- Commit the file, so that everyone on the project reviews with the same settings.
+
+## The settings
+
+| Key | What it sets | Left out |
+| --- | --- | --- |
+| [`models`](#models) | The reviewer model and the judge model | Required |
+| [`platform`](#platform) | `github` or `gitlab`, for `kerpeten review --mr` | The host of `origin` decides |
+| [`comment_language`](#comment-language) | The language of the findings | `en` |
+| [`ignore`](#ignored-files) | Changed files that are left out of the diff | `**/*.lock` and `**/generated/**` |
+| [`limits`](#limits) | Tool calls, time and line comments | No tool call limit, 60 minutes, 10 line comments |
+| [`thresholds`](#thresholds) | The scores for the actions `inline` and `summary` | 60 and 20 |
 
 ## Requirements
 
-- [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`) on `PATH`
-- An API key for the reviewer's provider and one for the judge's provider: `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. The reviewer and the judge can use different providers and models; when they share a provider, one key serves both. A model with `api_key_env` reads its key from that variable instead. A model with a `base_url` or a key name other than the provider default must be listed in `KERPETEN_TRUSTED_ENDPOINTS` as `<KEY_NAME>=<base_url or provider>`. The command checks the key and the endpoint of both models before it calls either one and stops with a usage error when one is missing or not trusted.
+- [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`) on `PATH`.
+- A key for the reviewer's provider and one for the judge's provider: `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. When both models share a provider, one key serves both.
+- For a `chatgpt` model, a sign-in in place of the key; see [ChatGPT plan](/docs/chatgpt-plan/).
 
-Instead of an API key, a model can use your ChatGPT plan: set its `provider` to `chatgpt` and sign in once with `kerpeten auth login` (see [ChatGPT plan](/docs/chatgpt-plan/)).
+The command checks the key and the endpoint of both models before it calls either one. When one is missing or not trusted, it stops with a usage error:
+
+```text
+kerpeten review: the reviewer API key is missing; set ANTHROPIC_API_KEY
+```
 
 ## Models
 
-A model has a `provider` (`anthropic`, `openai`, `openrouter` or `chatgpt`) and a `model`, the model id as the provider writes it.
+| Field | What it is |
+| --- | --- |
+| `provider` | `anthropic`, `openai`, `openrouter` or `chatgpt` |
+| `model` | The model id as the provider writes it |
+| `max_output_tokens` | Optional, 1-1000000 |
+| `base_url`, `api_key_env` | Optional, for [another endpoint](#another-endpoint) |
 
 A `chatgpt` model takes no `max_output_tokens`, no `base_url` and no `api_key_env`. [ChatGPT plan](/docs/chatgpt-plan/) tells what it takes.
 
-A model takes an optional `max_output_tokens` (1-1000000). Left out, Kerpeten sets no limit of its own: OpenAI and OpenRouter get no limit, and Anthropic, whose API needs one on every request, gets the limit of the model. An Anthropic model behind another `base_url` must have `max_output_tokens`, because the limit of that model is not known: without it the review stops before any model is called. A model on Anthropic's own API that the SDK does not know yet fails on its first request with an error that asks for the same setting.
+### Without max_output_tokens
 
-When the final answer of the reviewer or the judge comes back empty or does not fit the expected form, the same request is sent again, up to three times in all. If all three fail, the review ends as before: a reviewer without an answer ends the review with an error, a judge without an answer leaves a `judge_error` on that finding.
+Left out, Kerpeten sets no limit of its own:
+
+| Model | What happens |
+| --- | --- |
+| OpenAI, OpenRouter | The request has no limit |
+| Anthropic | The request gets the limit of the model. Anthropic's API needs one on every request |
+| Anthropic behind another `base_url` | The limit of that model is not known, so the setting is required. Without it the review stops before any model is called |
+| A model on Anthropic's own API that the SDK does not know yet | The first request fails with an error that asks for the setting |
+
+### Answers that come back wrong
+
+When the final answer of the reviewer or the judge comes back empty or does not fit the expected form, the same request is sent again, up to three times in all. If all three fail:
+
+- a reviewer without an answer ends the review with an error,
+- a judge without an answer leaves a `judge_error` on that finding.
 
 ## Another endpoint
 
-A model of `anthropic`, `openai` or `openrouter` with a `base_url` sends its requests there instead of to the provider. The address must start with `https://`. `api_key_env` names the variable that holds the key for it; the name must end in `_API_KEY`. The pair must be listed in `KERPETEN_TRUSTED_ENDPOINTS` as `<KEY_NAME>=<base_url>`, so that a `.kerpeten.yml` in a repository cannot send your key to an address you did not choose. Several entries are separated by a comma or a space:
+A model of `anthropic`, `openai` or `openrouter` can send its requests to another address that speaks the same API.
 
-```yaml
-models:
-  reviewer:
-    provider: openai
-    model: <model-id>
-    base_url: https://llm.example.com/v1
-    api_key_env: EXAMPLE_API_KEY
-  judge:
-    provider: openai
-    model: <model-id>
-    base_url: https://llm.example.com/v1
-    api_key_env: EXAMPLE_API_KEY
-```
+1. Give the model a `base_url` and an `api_key_env`:
 
-Then set the key, with your key in the place of `<your key>`, and list the pair:
+   ```yaml
+   models:
+     reviewer:
+       provider: openai
+       model: <model-id>
+       base_url: https://llm.example.com/v1
+       api_key_env: EXAMPLE_API_KEY
+     judge:
+       provider: openai
+       model: <model-id>
+       base_url: https://llm.example.com/v1
+       api_key_env: EXAMPLE_API_KEY
+   ```
 
-```sh
-export EXAMPLE_API_KEY="<your key>"
-export KERPETEN_TRUSTED_ENDPOINTS=EXAMPLE_API_KEY=https://llm.example.com/v1
-```
+2. Set the key, with your key in the place of `<your key>`, and list the pair as trusted:
+
+   ```sh
+   export EXAMPLE_API_KEY="<your key>"
+   export KERPETEN_TRUSTED_ENDPOINTS=EXAMPLE_API_KEY=https://llm.example.com/v1
+   ```
+
+| Setting | Rule |
+| --- | --- |
+| `base_url` | Must start with `https://` |
+| `api_key_env` | The variable that holds the key for the address. Its name must end in `_API_KEY` |
+| `KERPETEN_TRUSTED_ENDPOINTS` | Lists each pair as `<KEY_NAME>=<base_url>`. Several entries are separated by a comma or a space |
+
+The list is there so that a `.kerpeten.yml` in a repository cannot send your key to an address you did not choose.
+
+A model that only has a key name other than the provider default, and no `base_url`, is listed as `<KEY_NAME>=<provider>`.
 
 ## Platform
 
-`platform` names the kind of platform of the repository, `github` or `gitlab`, for [`kerpeten review --mr`](/docs/reviewing/#reviewing-a-pull-request-or-merge-request). It decides which tool reads the pull request or merge request: `gh` for GitHub, `glab` for GitLab.
+`platform` names the kind of platform of the repository, `github` or `gitlab`, for [`kerpeten review --mr`](/docs/reviewing/#reviewing-a-pull-request-or-merge-request).
 
 ```yaml
 platform: gitlab
 ```
 
-Left out, the host of the `origin` remote decides: `github.com` is GitHub and `gitlab.com` is GitLab. Any other host needs the key, for example a GitLab of your own or GitHub Enterprise. The key wins over the host of the remote for the kind of platform only: the host that is called and the project are always the ones of `origin`. So a repository without an `origin` remote stops `--mr` with an error that asks for the remote, with or without the key. A review without `--mr` does not need the key.
+- Left out, the host of the `origin` remote decides: `github.com` is GitHub and `gitlab.com` is GitLab.
+- Any other host needs the key, for example a GitLab of your own or GitHub Enterprise.
+- The key decides the kind of platform only. The host and the project always come from `origin`; see [Which platform](/docs/reviewing/#which-platform).
+- A review without `--mr` does not need the key.
 
 ## Comment language
 
-`comment_language` is the language the findings are written in, as a language tag such as `en`, `tr` or `pt-BR`. It is `en`, English, when left out. The fixed texts of a comment, such as the heading of the summary, are Turkish for `tr`, with or without a region, and English for every other language.
+`comment_language` is the language the findings are written in, as a language tag such as `en`, `tr` or `pt-BR`. It is `en`, English, when left out.
 
 ```yaml
 comment_language: tr
 ```
+
+The fixed texts of a comment, such as the heading of the summary, are Turkish for `tr`, with or without a region, and English for every other language.
 
 ## Ignored files
 
@@ -90,7 +143,7 @@ ignore:
 
 ## Limits
 
-Neither model has a tool call limit unless one is set: `max_tool_calls` (1-1000) for the reviewer, `max_judge_tool_calls` for the judge. Both time limits are 60 minutes when left out; they are there to end a stuck run, not to cut the work short. The judge has its own limits beside the reviewer's, so neither model can spend the other's share. All of them are optional:
+All limits are optional:
 
 ```yaml
 limits:
@@ -102,11 +155,25 @@ limits:
   max_inline_comments: 10             # comments on lines per review, 0-100; 10 when left out
 ```
 
-The judge's time starts when the judge stage starts, so the longest run is the reviewer's time plus the judge's. When a judge limit ends the stage, the review counts as partial and the findings left unjudged keep a `judge_error`.
+- Neither model has a tool call limit unless one is set.
+- Both time limits are 60 minutes when left out. They are there to end a stuck run.
+- The judge has its own limits beside the reviewer's, so neither model can spend the other's share.
+- The judge's time starts when the judge stage starts. So the longest run is the reviewer's time plus the judge's.
 
-A tool call that is still running when a model's time is up does not hold the review. Kerpeten stops waiting for it and asks the model for its answer with what it has; the review counts as partial and keeps its findings.
+### When a limit is reached
 
-One limit is fixed: a git command that Kerpeten runs gets two minutes. A git that takes longer is stopped, and the command ends with exit code 1 and one line:
+| What happens | What Kerpeten does |
+| --- | --- |
+| A judge limit ends the judge stage | The review counts as partial. The findings left unjudged keep a `judge_error` |
+| A tool call is still running when a model's time is up | Kerpeten stops waiting for it and asks the model for its answer with what it has. The review counts as partial and keeps its findings |
+
+### Line comments
+
+`max_inline_comments` is the most line comments [the comment plan](/docs/reviewing/#the-action-of-each-finding) of one review has. When more findings qualify, the ones with the highest score keep their lines and the others go to the summary comment. With `0`, every finding that would be written goes there.
+
+### The fixed limit for git
+
+A git command that Kerpeten runs gets two minutes. This limit cannot be set. A git that takes longer is stopped, and the command ends with exit code 1 and one line:
 
 ```text
 kerpeten review: git log did not finish within 120 s and was stopped
@@ -114,14 +181,20 @@ kerpeten review: git log did not finish within 120 s and was stopped
 
 `kerpeten init` reports a stuck git the same way and asks no question.
 
-`max_inline_comments` is the most line comments [the comment plan](/docs/reviewing/#the-comment-plan) of one review has. When more findings qualify, the ones with the highest score keep their lines and the others go to the summary comment. With `0`, every finding that would be written goes to the summary comment.
-
 ## Thresholds
 
-The `thresholds` set the scores for the actions `inline` and `summary` (see [the output](/docs/reviewing/#output)). A finding that scores `inline` or more becomes a comment on its line, one that scores `summary` or more goes into the summary comment, and a lower one is only stored. `summary` must not be above `inline`.
+The `thresholds` set the scores for the actions `inline` and `summary` (see [the output](/docs/reviewing/#output)).
 
 ```yaml
 thresholds:
   inline: 60     # 60 when left out
   summary: 20    # 20 when left out
 ```
+
+| Score | What happens to the finding |
+| --- | --- |
+| `inline` or more | It becomes a comment on its line |
+| `summary` or more | It goes into the summary comment |
+| Lower | It is only stored |
+
+`summary` must not be above `inline`.

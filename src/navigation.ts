@@ -8,7 +8,7 @@ export interface DocSection {
 export const DOC_SECTIONS: readonly DocSection[] = [
   {
     label: "Kerpeten",
-    summary: "The command line tool. It reviews the commits of your branch, or a pull request, and prints the findings.",
+    summary: "The command line tool. It reviews your branch, or a pull request or merge request, and prints the findings.",
     pages: ["docs", "docs/reviewing", "docs/configuration", "docs/chatgpt-plan", "docs/development"],
   },
   {

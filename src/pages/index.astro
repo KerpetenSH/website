@@ -36,7 +36,7 @@ const steps = [
   { name: "Score", text: "The judge's labels become a score from 0 to 100." },
   {
     name: "Comment plan",
-    text: "For a pull request, the score decides what Kerpeten would write: a comment on the line, a line in the summary, or nothing.",
+    text: "For a pull request or merge request, the score decides what Kerpeten would write: a comment on the line, a line in the summary, or nothing. Nothing is posted yet.",
   },
 ];
 
@@ -88,8 +88,8 @@ const features = [
     <h2 id="example-title" class="sr-only">A finding</h2>
     <MarkedDiff />
     <p class="caption">
-      The finding is from a real run. The code is a sketch of the change it was found in. Kerpeten prints findings in
-      the terminal and in the pipeline log. It does not write comments on a pull request yet.
+      A finding from a real run. The code is a sketch of the change. Kerpeten prints findings in the terminal or the
+      pipeline log. It does not write comments on a pull request or merge request yet.
     </p>
   </section>
 
