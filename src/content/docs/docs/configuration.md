@@ -61,13 +61,13 @@ export KERPETEN_TRUSTED_ENDPOINTS=EXAMPLE_API_KEY=https://llm.example.com/v1
 
 ## Platform
 
-`platform` names the platform of the repository, `github` or `gitlab`, for [`kerpeten review --mr`](/docs/reviewing/#reviewing-a-pull-request-or-merge-request). It decides which tool reads the pull request or merge request: `gh` for GitHub, `glab` for GitLab.
+`platform` names the kind of platform of the repository, `github` or `gitlab`, for [`kerpeten review --mr`](/docs/reviewing/#reviewing-a-pull-request-or-merge-request). It decides which tool reads the pull request or merge request: `gh` for GitHub, `glab` for GitLab.
 
 ```yaml
 platform: gitlab
 ```
 
-Left out, the host of the `origin` remote decides: `github.com` is GitHub and `gitlab.com` is GitLab. Any other host needs the key, for example a GitLab of your own or GitHub Enterprise, and so does a repository without an `origin` remote: there `--mr` stops with an error that asks for it. The key wins over the remote. A review without `--mr` does not need it.
+Left out, the host of the `origin` remote decides: `github.com` is GitHub and `gitlab.com` is GitLab. Any other host needs the key, for example a GitLab of your own or GitHub Enterprise. The key wins over the host of the remote for the kind of platform only: the host that is called and the project are always the ones of `origin`. So a repository without an `origin` remote stops `--mr` with an error that asks for the remote, with or without the key. A review without `--mr` does not need the key.
 
 ## Comment language
 

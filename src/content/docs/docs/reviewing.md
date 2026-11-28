@@ -24,31 +24,42 @@ glab mr checkout 12    # on GitLab
 kerpeten review --dry-run --mr 12
 ```
 
-`--mr <n>` reviews pull request `n` of the GitHub repository in the current folder, or merge request `n` of the GitLab project there. On GitLab, `n` is the number inside the project, the one in `!12`. Kerpeten reads it with the platform's own command line tool, `gh` for GitHub and `glab` for GitLab, so it uses the sign-in of that tool and holds no token of its own. It only reads. The reviewer gets the title and the description instead of the branch name and the commit messages; when the description is empty, it gets the commit messages. The title and the description are data for the models, like the diff.
+`--mr <n>` reviews pull request or merge request `n` of the project the `origin` remote names: a pull request of a GitHub repository, or a merge request of a GitLab project. On GitLab, `n` is the number inside the project, the one in `!12`. Kerpeten reads it with the platform's own command line tool, `gh` for GitHub and `glab` for GitLab, so it uses the sign-in of that tool and holds no token of its own. It only reads. The reviewer gets the title and the description instead of the branch name and the commit messages; when the description is empty, it gets the commit messages. The title and the description are data for the models, like the diff.
 
 It needs three things:
 
-- The tool of the platform, installed and signed in, in a clone whose remote is on that platform: `gh` with `gh auth login`, or `glab` with `glab auth login`. For a GitLab host of your own, sign in to it with `glab auth login --hostname <host>`.
+- The tool of the platform, installed and signed in to the host of `origin`: `gh` with `gh auth login --hostname <host>`, or `glab` with `glab auth login --hostname <host>`. A public project on gitlab.com is read without a sign-in. `glab` does not send a `GITLAB_TOKEN` of the environment to a host it does not know, so sign in to that host.
 - The working copy at the last commit of the pull request or merge request. `gh pr checkout <n>` or `glab mr checkout <n>` gets it. The review is of that commit, so `HEAD` at another commit stops the review.
-- The base commit, in the local repository. On GitHub it is the last commit of the branch the pull request goes into, on GitLab the commit where the branch of the merge request left that branch. `git fetch origin` gets it.
+- The base commit, in the local repository. On GitHub it is the last commit of the branch the pull request goes into, on GitLab the commit where the branch of the merge request left that branch. `git fetch origin` gets it, because `origin` is the project.
 
 The change is the one between that base commit and `HEAD`, from where the branch left the base. So `--mr` and `--base` do not go together.
 
-The order is fixed, so that a review that cannot run costs nothing: first the platform is chosen, then its tool reads the pull request or merge request, then `HEAD` is checked against its last commit and the base commit is looked up, then the uncommitted changes are checked, then the diff is made, then the comments of the pull request or merge request are read with the same tool. Only after all of that is a model called.
+The order is fixed, so that a review that cannot run costs nothing: first the platform is chosen and the project is read from `origin`, then the tool reads the pull request or merge request of that project, then `HEAD` is checked against its last commit and the base commit is looked up, then the uncommitted changes are checked, then the diff is made, then the comments of the pull request or merge request are read with the same tool. Only after all of that is a model called.
 
 What it does not do yet: it posts nothing. No comment is written to the pull request or merge request, and `--dry-run` is still needed. The review does decide what it would write, and shows it: see [the comment plan](#the-comment-plan). The comments that are already there are read for that alone, to find the ones Kerpeten wrote; the models do not get them.
 
+### Which project
+
+The project is always the one the `origin` remote names. No other remote plays a part: Kerpeten tells `gh` or `glab` the host and the project itself, and the tool chooses neither. So every review with `--mr` needs an `origin` remote, also when `.kerpeten.yml` has `platform`.
+
+The address of `origin` can be written as `https://host/path`, `ssh://git@host/path`, `git://host/path` or `git@host:path`, or in git's remote helper form `<helper>::<address>` when the address is itself a URL with a host. The host is the host name alone: a port in the address is not passed on to the tool. A name in the path is letters, digits, `.`, `_` and `-`, and one `.git` at the end is dropped. On GitHub the path is an owner and a name. On GitLab it is a namespace and a name, with any groups between.
+
+Two things it cannot do yet:
+
+- A clone of a fork reviews the pull requests or merge requests of the fork. One of the project the fork was made from is not found there, and there is no setting to name another remote.
+- A GitLab under a sub-folder of its host, such as `https://host/gitlab/group/project`, is not supported. The folder is taken for a part of the project path, and the merge request is not found.
+
+When a repository was renamed or moved and `origin` still has the old address, the platform answers with the new name. The review then stops and says to point `origin` at the new address; `git remote set-url origin <address>` does that.
+
 ### Which platform
 
-The `origin` remote tells the platform: a remote on `github.com` is GitHub, one on `gitlab.com` is GitLab. For any other host, such as a GitLab of your own or GitHub Enterprise, and for a repository without an `origin` remote, set [`platform`](/docs/configuration/#platform) in `.kerpeten.yml`:
+The host of `origin` tells the kind of platform: `github.com` is GitHub, `gitlab.com` is GitLab. For any other host, such as a GitLab of your own or GitHub Enterprise, set [`platform`](/docs/configuration/#platform) in `.kerpeten.yml`:
 
 ```yaml
 platform: gitlab
 ```
 
-Kerpeten does not guess the platform from the host name and does not try one tool after the other. Without the key and without a host it knows, `--mr` stops with an error that asks for the key.
-
-In a clone with several remotes, the tool decides which repository is meant, not Kerpeten. `glab` uses the remote it was told is the base, which it asks for once in a terminal; when it was told none, it takes the remote named `upstream`, then `gitlab`, then `origin`. The first line of the output shows which pull request or merge request was read.
+Kerpeten does not guess the platform from the host name and does not try one tool after the other. Without the key and without a host it knows, `--mr` stops with an error that asks for the key. The key names the kind of platform only: the host and the project still come from `origin`.
 
 ### The merge request in the output
 
@@ -77,13 +88,15 @@ Each of these stops the review before any model is called. What you can put righ
 
 | Error | What to do |
 | --- | --- |
-| The platform cannot be told from the `origin` remote | Set `platform: github` or `platform: gitlab` in `.kerpeten.yml` |
+| The repository has no `origin` remote, or `origin` is a path on this machine | Add an `origin` remote with the address of the project on GitHub or GitLab. Setting `platform` does not replace it |
+| `origin` names no project: a remote helper without a URL, a URL with a query or a fragment, a path with other characters, one name only, or more than an owner and a name on GitHub | Correct the address of `origin`. The message shows the host and the path, never a password |
+| The host of `origin` is neither `github.com` nor `gitlab.com`, and `platform` is not set | Set `platform: github` or `platform: gitlab` in `.kerpeten.yml` |
 | `gh` or `glab` is not found | Install the GitHub CLI from <https://cli.github.com>, or the GitLab CLI from <https://gitlab.com/gitlab-org/cli> |
-| `gh` is not signed in, or GitLab does not accept the sign-in of `glab` | Run `gh auth login` or `glab auth login`; when `GITLAB_TOKEN` is set, `glab` uses that token, so correct it there |
-| The pull request or merge request was not found | Check the number, and that the sign-in can read the repository. GitLab gives this answer too for a private project that `glab` is not signed in for |
-| The tool finds no repository of its platform in the folder | Run inside a clone whose remote is on that platform; for a GitLab host of your own, run `glab auth login --hostname <host>` first |
+| `gh` is not signed in to the host of `origin` | Run `gh auth login --hostname <host>` |
+| GitLab at the host of `origin` does not accept the sign-in of `glab` | Run `glab auth login --hostname <host>`; when `GITLAB_TOKEN` is set, correct it there |
+| The pull request or merge request was not found | The message names the project that was asked, `<host>/<path>` of `origin`. Check the number, and that the sign-in can read that project; GitLab gives this answer too for a private project that `glab` cannot read. A request of another project, such as the one a fork was made from, is not read |
 | `HEAD` is not the last commit of the pull request or merge request | Run `gh pr checkout <n>` or `glab mr checkout <n>`, or push your commits |
-| The base commit is not in the repository | Run `git fetch origin` |
+| The base commit is not in the repository | Run `git fetch origin`. `origin` is the project, so the branch the pull request or merge request goes into is there |
 | `--mr` is not a whole number of 1 or more, or `--base` is given too | Fix the command line |
 
 A read the platform failed at ends with exit code 1:
@@ -91,13 +104,15 @@ A read the platform failed at ends with exit code 1:
 | Error | What to do |
 | --- | --- |
 | A server error of the platform, an answer that cannot be read, or any other failure of `gh` or `glab` | Run again; the error text says what the tool reported |
-| The comments of the pull request or merge request cannot all be read | Run again. Without all comments the review cannot tell which findings are already written, and would write them a second time |
+| The read took longer than two minutes, or the answer was larger than 20,000,000 bytes | Run again; the message names the limit that was reached |
+| The platform answers with a pull request or merge request of another project | The repository was renamed or moved: point `origin` at its new address |
+| The comments of the pull request or merge request cannot all be read, also when their list reaches one of the two limits | Run again. Without all comments the review cannot tell which findings are already written, and would write them a second time |
 | GitLab is merging the merge request right now | Run again when the merge is done |
 | The GitLab merge request has no diff yet | Push a commit to its branch, or wait until GitLab has made the diff |
 
 ## The comment plan
 
-A review of a pull request or merge request ends with a comment plan: for every finding, what a posted review would do with it, and the exact text it would write. Nothing is posted yet; the plan is only shown. A review without `--mr` has no comment plan, and neither has one whose change is empty, because no model reviewed anything.
+A review of a pull request or merge request ends with a comment plan: for every finding, what a posted review would do with it, and the exact text it would write. Nothing is posted yet; the plan is only shown. A review without `--mr` has no comment plan, and neither has one whose change is empty, because no model reviewed anything. A review whose reviewer gave no result has none either: it ends with an error and prints no result.
 
 Each finding gets one action. The rules are applied in this order:
 
@@ -131,7 +146,7 @@ A pull request or merge request has one summary comment. It names the commit tha
 
 The title, the body and the fix are the reviewer's text, in the [comment language](/docs/configuration/#comment-language). The fixed texts around them are Turkish for the language `tr`, with or without a region, and English for every other language.
 
-The reviewer's text cannot break a comment. Outside code, a `<` that could start HTML gets a backslash, which Markdown does not show, so the text reads the same but cannot hide what follows it or pass for a marker. A code block that is left open is closed. Code is left as it is.
+The reviewer's text cannot break a comment. Outside code, a `<` that could start HTML gets a backslash, which Markdown does not show, so the text reads the same but cannot hide what follows it or pass for a marker. A code block that is left open is closed. Code is left as it is. A title that ends in a backslash or in `#`, or that starts or ends with `*`, gets a backslash there too, so it is shown as written.
 
 No comment is longer than 60,000 characters. A title longer than 300 characters is cut and ends with `…`. A fix longer than 10,000 characters is cut, and so is a body that does not fit; each then ends with a note that says so. A summary that would be too long lists the findings that fit and says how many it does not show.
 
@@ -176,4 +191,4 @@ Each finding shows its place, category, title, body, `fix` and evidence, then th
 
 The `fix` is the reviewer's note on how to fix the finding, in one to three sentences, or what has to be checked or decided when the fix is not clear. The judge says in its `rationale` when the note is wrong; the note does not change the verdict or the score.
 
-The usage is reported per role: a `reviewer` entry, and a `judge` entry only when the judge ran, which is the sum of all judge calls. When the change is empty, no model runs and the usage list is empty. `--json` prints `{ "findings": [...], "usage": [...] }` with the same fields, and with `--mr` a [`merge_request`](#the-merge-request-in-the-output) object before them and a [`comment_plan`](#the-comment-plan) object after the findings. A limit that ends the reviewer early and a limit that ends the judge stage are reported on stderr as separate lines, each with its reason, also with `--json`.
+The usage is reported per role: a `reviewer` entry, and a `judge` entry only when the judge ran, which is the sum of all judge calls. When the change is empty, no model runs and the usage list is empty. `--json` prints `{ "findings": [...], "usage": [...] }` with the same fields, and with `--mr` a [`merge_request`](#the-merge-request-in-the-output) object before them. A review that has a [comment plan](#the-comment-plan) also has a `comment_plan` object after the findings; an empty change has no plan, so the object is left out then. A limit that ends the reviewer early and a limit that ends the judge stage are reported on stderr as separate lines, each with its reason, also with `--json`.
