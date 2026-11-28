@@ -104,6 +104,16 @@ limits:
 
 The judge's time starts when the judge stage starts, so the longest run is the reviewer's time plus the judge's. When a judge limit ends the stage, the review counts as partial and the findings left unjudged keep a `judge_error`.
 
+A tool call that is still running when a model's time is up does not hold the review. Kerpeten stops waiting for it and asks the model for its answer with what it has; the review counts as partial and keeps its findings.
+
+One limit is fixed: a git command that Kerpeten runs gets two minutes. A git that takes longer is stopped, and the command ends with exit code 1 and one line:
+
+```text
+kerpeten review: git log did not finish within 120 s and was stopped
+```
+
+`kerpeten init` reports a stuck git the same way and asks no question.
+
 `max_inline_comments` is the most line comments [the comment plan](/docs/reviewing/#the-comment-plan) of one review has. When more findings qualify, the ones with the highest score keep their lines and the others go to the summary comment. With `0`, every finding that would be written goes to the summary comment.
 
 ## Thresholds
