@@ -1,0 +1,20 @@
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+body::before {
+  background:
+    radial-gradient(46rem 30rem at 86% 22rem, var(--k-glow), transparent 70%),
+    radial-gradient(64rem 34rem at 0% 100%, var(--k-glow-far), transparent 70%);
+}
+
+body::after {
+  background-image: var(--k-grain-image);
+  opacity: var(--k-grain);
+  filter: var(--k-grain-filter);
+}

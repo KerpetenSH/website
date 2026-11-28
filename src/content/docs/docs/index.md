@@ -3,7 +3,7 @@ title: Getting started
 description: "Install Kerpeten, set it up in a repository and run the first review."
 ---
 
-> **Status:** Kerpeten is at an early stage. Today it reviews on your machine and prints the findings. It does not post the review to a merge request yet.
+> **Status:** Kerpeten is at an early stage. Today it reviews on your machine or [in your pipeline](/docs/ci/) and prints the findings. It does not post the review to a merge request yet.
 
 1. Install Kerpeten:
 
