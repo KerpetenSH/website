@@ -42,7 +42,7 @@ In `$XDG_CONFIG_HOME/kerpeten/auth.json`, or `~/.config/kerpeten/auth.json` when
 
 ## What stops a review
 
-The review stops with an error and prints no findings when:
+The review stops with an error, prints no findings and writes no comment when:
 
 - there is no sign-in,
 - the sign-in cannot be refreshed. Run `kerpeten auth login`,

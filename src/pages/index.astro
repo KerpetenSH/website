@@ -38,8 +38,8 @@ const steps = [
   { name: "Judge", text: "Each finding goes to the judge model in its own call. The judge checks it against the code." },
   { name: "Score", text: "The judge's labels become a score from 0 to 100." },
   {
-    name: "Comment plan",
-    text: "For a pull request or merge request, the score decides what Kerpeten would write: a comment on the line, a line in the summary, or nothing. Nothing is posted yet.",
+    name: "Comments",
+    text: "For a GitHub pull request, the score decides what Kerpeten writes: a comment on the line, a line in the summary comment, or nothing. With --dry-run it only shows the comments.",
   },
 ];
 
@@ -92,7 +92,8 @@ const features = [
     <MarkedDiff />
     <p class="caption">
       A finding from a real run. The code is a sketch of the change. Kerpeten prints findings in the terminal or the
-      pipeline log. It does not write comments on a pull request or merge request yet.
+      pipeline log, and writes them to a GitHub pull request as comments. Writing to a GitLab merge request is not
+      built yet.
     </p>
   </section>
 
@@ -100,7 +101,8 @@ const features = [
     <div class="band-head">
       <h2 id="pipeline-title">In a pipeline</h2>
       <p>
-        This workflow reviews every pull request. The findings are in the job log and on the summary page of the run.
+        This workflow reviews every pull request and writes the findings to it as comments. They are also in the job
+        log and on the summary page of the run.
       </p>
       <p class="band-links">
         <a class="plain" href={githubActions.href}>GitHub Actions</a>

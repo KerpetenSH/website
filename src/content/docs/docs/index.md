@@ -1,11 +1,11 @@
 ---
 title: Getting started
-description: "Install Kerpeten, set it up in a repository and run the first review."
+description: "Install Kerpeten, set it up in a repository, run the first review and write its comments to a GitHub pull request."
 ---
 
 Kerpeten reviews a code change with two models. The reviewer model reports defects. The judge model checks each finding against the code.
 
-> **Status:** Kerpeten is at an early stage. It prints the findings in your terminal or [in your pipeline](/docs/ci/) log. `review` needs `--dry-run`. It does not write comments on a pull request or merge request yet.
+> **Status:** Kerpeten is at an early stage. It prints the findings in your terminal or [in your pipeline](/docs/ci/) log, and writes them to a GitHub pull request as comments. Writing to a GitLab merge request is not built yet.
 
 ## First review
 
@@ -40,6 +40,17 @@ Kerpeten reviews a code change with two models. The reviewer model reports defec
    kerpeten review --dry-run
    ```
 
+   `--dry-run` prints the findings and writes nothing.
+
+5. To write the findings to a GitHub pull request as comments, check it out and name it:
+
+   ```sh
+   gh pr checkout 12
+   kerpeten review --mr 12
+   ```
+
+   The comments come from the account `gh` is signed in with. [Reviewing](/docs/reviewing/#writing-the-comments-to-a-pull-request) says what is written.
+
 ## What you get
 
 One block for each finding. This is the start of the output of a real run on a small test repository:
@@ -53,7 +64,7 @@ findings: 4
   fix Round the handling fee down to whole cents before you take it from the refund.
 ```
 
-The reviewer wrote the finding and the `fix`. The judge gave the `verdict`. The `score` goes from 0 to 100, and `action inline` means a posted review would comment on that line. [Reviewing](/docs/reviewing/#output) explains every field.
+The reviewer wrote the finding and the `fix`. The judge gave the `verdict`. The `score` goes from 0 to 100, and `action inline` means the finding scores high enough for a comment on its line. [Reviewing](/docs/reviewing/#output) explains every field.
 
 ## What is reviewed
 
@@ -61,7 +72,7 @@ The reviewer wrote the finding and the `fix`. The judge gave the `verdict`. The 
 | --- | --- |
 | None | The commits of your branch that are not on the default branch of `origin` |
 | `--base <branch or commit>` | The same, from another base |
-| `--mr <n>` | GitHub pull request `n` or GitLab merge request `n` of the project the `origin` remote names, with its title and description. Kerpeten reads it through the GitHub CLI (`gh`) or the GitLab CLI (`glab`) |
+| `--mr <n>` | GitHub pull request `n` or GitLab merge request `n` of the project the `origin` remote names, with its title and description. Kerpeten reads it through the GitHub CLI (`gh`) or the GitLab CLI (`glab`). Without `--dry-run` it writes its comments to the GitHub pull request |
 
 [Reviewing](/docs/reviewing/#what-is-reviewed) has the details.
 
@@ -82,15 +93,17 @@ A model of `anthropic`, `openai` or `openrouter` can also send its requests to [
 2. **Reviewer.** The reviewer model reads the diff and the rule files, looks into the repository with its read-only tools and reports findings.
 3. **Filter.** Findings that point to a file or to lines that do not exist are dropped.
 4. **Judge.** Each finding goes to the judge model in its own call. The judge checks it against the code and labels it `verified`, `unverified` or `refuted`.
-5. **Scorer.** The labels become a score from 0 to 100. The score decides what a posted review would do with the finding: a comment on its line, a line in the summary, or nothing.
-6. **Comment plan.** For a pull request or merge request, Kerpeten decides which findings would become comments on lines of the diff and which go to the one summary comment. Nothing is posted yet.
+5. **Scorer.** The labels become a score from 0 to 100. The score decides what happens to the finding: a comment on its line, a line in the summary, or nothing.
+6. **Comment plan.** For a pull request or merge request, Kerpeten decides which findings become comments on lines of the diff, which go to the one summary comment and which are already written.
+7. **Comments.** Without `--dry-run`, Kerpeten writes the plan to the GitHub pull request: the line comments as one review, then the summary comment. With `--dry-run` it only shows the plan.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `kerpeten init` | Asks for the models and the comment language, writes `.kerpeten.yml` and checks the setup |
-| `kerpeten review --dry-run [--base <rev>] [--mr <n>] [--context-file <path>] [--extra-context <path or ->] [--json]` | Reviews the change and prints the findings |
+| `kerpeten review --dry-run [--base <rev>] [--mr <n>] [--context-file <path>] [--extra-context <path or ->] [--json]` | Reviews the change and prints the findings. Writes nothing |
+| `kerpeten review --mr <n> [--context-file <path>] [--extra-context <path or ->] [--json]` | Reviews GitHub pull request `n`, writes its comments to the pull request and prints the findings |
 | `kerpeten auth login \| logout \| status [--models]` | Signs in with ChatGPT for models with `provider: chatgpt` |
 | `kerpeten self-check` | Checks the build without the network |
 | `kerpeten capabilities` | Lists what the build can reach (git, the file system, other processes) with the permission each one needs, the permission groups, and the harnesses with the permissions they list |
