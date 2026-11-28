@@ -767,8 +767,8 @@ pre {
   }
 
   .pipeline {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    column-gap: 1.25rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2.25rem 1.5rem;
   }
 
   .step {
@@ -786,9 +786,13 @@ pre {
     top: 0.6rem;
     bottom: auto;
     left: 0;
-    right: -1.25rem;
+    right: -1.5rem;
     width: auto;
     height: 2px;
+  }
+
+  .step:nth-child(3n) .step-rail::before {
+    right: 0;
   }
 
   .step-node,

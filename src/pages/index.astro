@@ -57,6 +57,12 @@ const steps = [
     text: "The labels become a score from 0 to 100. The score decides what a posted review would do with the finding.",
     out: ["inline", "summary", "stored"],
   },
+  {
+    name: "Comment plan",
+    model: false,
+    text: "For a pull request or merge request, Kerpeten decides what it would write: which findings become comments on lines of the diff, which go to the one summary comment and which are already written. Nothing is posted yet.",
+    out: ["line comments", "summary comment"],
+  },
 ];
 
 const traits = [

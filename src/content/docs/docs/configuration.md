@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: "The settings in .kerpeten.yml: models, keys, other endpoints, the comment language, ignored files, limits and thresholds."
+description: "The settings in .kerpeten.yml: models, keys, other endpoints, the platform, the comment language, ignored files, limits and thresholds."
 ---
 
 Kerpeten reads its settings from `.kerpeten.yml` in the root of the repository you review. `kerpeten init` asks a few questions and writes the file for you; it never changes a `.kerpeten.yml` that is already there. Commit the file so that everyone on the project reviews with the same settings.
@@ -59,9 +59,19 @@ export EXAMPLE_API_KEY="<your key>"
 export KERPETEN_TRUSTED_ENDPOINTS=EXAMPLE_API_KEY=https://llm.example.com/v1
 ```
 
+## Platform
+
+`platform` names the kind of platform of the repository, `github` or `gitlab`, for [`kerpeten review --mr`](/docs/reviewing/#reviewing-a-pull-request-or-merge-request). It decides which tool reads the pull request or merge request: `gh` for GitHub, `glab` for GitLab.
+
+```yaml
+platform: gitlab
+```
+
+Left out, the host of the `origin` remote decides: `github.com` is GitHub and `gitlab.com` is GitLab. Any other host needs the key, for example a GitLab of your own or GitHub Enterprise. The key wins over the host of the remote for the kind of platform only: the host that is called and the project are always the ones of `origin`. So a repository without an `origin` remote stops `--mr` with an error that asks for the remote, with or without the key. A review without `--mr` does not need the key.
+
 ## Comment language
 
-`comment_language` is the language the findings are written in, as a language tag such as `en`, `tr` or `pt-BR`. It is `en`, English, when left out.
+`comment_language` is the language the findings are written in, as a language tag such as `en`, `tr` or `pt-BR`. It is `en`, English, when left out. The fixed texts of a comment, such as the heading of the summary, are Turkish for `tr`, with or without a region, and English for every other language.
 
 ```yaml
 comment_language: tr
@@ -89,9 +99,12 @@ limits:
   max_judge_tool_calls: 15            # tool calls per judge call, 1-1000; left out, there is no limit
   max_judge_parallel: 4               # judge calls at the same time, 1-16; 1 runs them one after another
   max_judge_duration_minutes: 60      # time for the whole judge stage, 1-360; 60 when left out
+  max_inline_comments: 10             # comments on lines per review, 0-100; 10 when left out
 ```
 
 The judge's time starts when the judge stage starts, so the longest run is the reviewer's time plus the judge's. When a judge limit ends the stage, the review counts as partial and the findings left unjudged keep a `judge_error`.
+
+`max_inline_comments` is the most line comments [the comment plan](/docs/reviewing/#the-comment-plan) of one review has. When more findings qualify, the ones with the highest score keep their lines and the others go to the summary comment. With `0`, every finding that would be written goes to the summary comment.
 
 ## Thresholds
 
