@@ -87,11 +87,11 @@ A subclass implements `processSettings` and starts the program with two protecte
 
 - The settings are read each time the program is started. So a capability with `scope: "run"` can take them from the values of its run, as `Git` takes the repository.
 - The program is started without a shell. Its arguments are `fixedArgs` and then the arguments of the call, each passed as it is.
-- It gets no standard input.
+- It gets no standard input unless the call gives one; see [Standard input](#standard-input).
 
 ## collect
 
-`collect(args, timeoutMs?)` runs the program to its end and gives a `ProcessResult`:
+`collect(args, timeoutMs?, input?)` runs the program to its end and gives a `ProcessResult`:
 
 | Field | What it is |
 |---|---|
@@ -105,7 +105,7 @@ A subclass implements `processSettings` and starts the program with two protecte
 
 ## stream
 
-`stream(args, take, timeoutMs)` runs the program and gives `take` its output chunk by chunk.
+`stream(args, take, timeoutMs, input?)` runs the program and gives `take` its output chunk by chunk.
 
 - `take` returns `false` to stop the program.
 - `timeoutMs` is required here.
@@ -119,6 +119,22 @@ A subclass implements `processSettings` and starts the program with two protecte
 | `stopped` | `take` returned `false`, and the program was killed. | none |
 | `timed_out` | The program did not finish within the time limit and was killed. | `timeoutMs` |
 | `not_started` | The program could not be started. | `error`, and `code` when the system named one: `ENOENT` for a program that is not found |
+
+## Standard input
+
+`collect` and `stream` take an optional `input`, a `Uint8Array`. The kit writes it to the standard input of the program and then closes it.
+
+```ts
+const body = new TextEncoder().encode(text);
+const result = await this.collect(["api", "--input", "-", path], 120_000, body);
+```
+
+- Without `input` the program gets no standard input.
+- A program that ends without reading its input is no error.
+- So a text of any length reaches a program without being one of its arguments. An argument has a length limit, and other users of the machine can see it in the list of processes.
+- `collect` takes the `input` after `timeoutMs`. Pass `undefined` there to keep the default limit, `ProcessCapability.MAX_RUN_MS`.
+
+The input came with version 0.2.0 of the kit.
 
 ## The time limit
 

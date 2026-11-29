@@ -54,12 +54,12 @@ Each part is a class with a decorator. The container builds the parts, and the k
 | [Workflows, commands and the CLI](/docs/harness-kit/workflows/) | Flow steps over a typed state: the compiler checks that each flow step finds the fields it reads. Commands, the command line and exit codes. |
 | [Tools, harnesses and contexts](/docs/harness-kit/harnesses/) | How a tool fails and how a harness runs. A run has two deadlines and can have a tool call limit. A run that a limit cuts short still asks the model for its final answer, and the result says why it stopped. |
 | [Models](/docs/harness-kit/models/) | The second entry point, with adapters for Anthropic, OpenAI, OpenRouter and a ChatGPT plan through the [AI SDK](https://ai-sdk.dev). |
-| [Starting programs](/docs/harness-kit/processes/) | `ProcessCapability`, `collect`, `stream` and the time limit. |
+| [Starting programs](/docs/harness-kit/processes/) | `ProcessCapability`, `collect`, `stream`, standard input and the time limit. |
 | [Testing](/docs/harness-kit/testing/) | Test runs, doubles and a scripted model. |
 
 ## Status
 
-- The package is `@kerpetensh/harness-kit`, version 0.1.0. The source is at [github.com/KerpetenSH/harness-kit](https://github.com/KerpetenSH/harness-kit).
+- The package is `@kerpetensh/harness-kit`, version 0.2.0. The source is at [github.com/KerpetenSH/harness-kit](https://github.com/KerpetenSH/harness-kit).
 - It is young. It was built for Kerpeten and taken out of it, and the API may change before 1.0.
 - The doc comments in the source are the reference. When a page here and the code disagree, the code is right.
 

@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: "The settings in .kerpeten.yml: models, keys, other endpoints, the platform, limits and thresholds."
+description: "The settings in .kerpeten.yml: models, keys, other endpoints, the platform, limits, scoring and thresholds."
 ---
 
 Kerpeten reads its settings from `.kerpeten.yml` in the root of the repository you review. Only `models` is required:
@@ -27,6 +27,7 @@ models:
 | [`comment_language`](#comment-language) | The language of the findings | `en` |
 | [`ignore`](#ignored-files) | Changed files that are left out of the diff | `**/*.lock` and `**/generated/**` |
 | [`limits`](#limits) | Tool calls, time and line comments | No tool call limit, 60 minutes, 10 line comments |
+| [`scoring`](#scoring) | The points each label of the judge gives a finding | See [Scoring](#scoring) |
 | [`thresholds`](#thresholds) | The scores for the actions `inline` and `summary` | 60 and 20 |
 
 ## Requirements
@@ -48,6 +49,7 @@ kerpeten review: the reviewer API key is missing; set ANTHROPIC_API_KEY
 | `provider` | `anthropic`, `openai`, `openrouter` or `chatgpt` |
 | `model` | The model id as the provider writes it |
 | `max_output_tokens` | Optional, 1-1000000 |
+| `effort` | Optional, `low`, `medium` or `high`. A `chatgpt` model also takes `xhigh` and `max` |
 | `base_url`, `api_key_env` | Optional, for [another endpoint](#another-endpoint) |
 
 A `chatgpt` model takes no `max_output_tokens`, no `base_url` and no `api_key_env`. [ChatGPT plan](/docs/chatgpt-plan/) tells what it takes.
@@ -182,9 +184,49 @@ kerpeten review: git log did not finish within 120 s and was stopped
 
 `kerpeten init` reports a stuck git the same way and asks no question.
 
+## Scoring
+
+The judge gives every finding four labels. `scoring` sets the points of each label, and the score of a finding comes from them:
+
+```text
+score = (priority + nature + fix_effort) × verdict
+```
+
+The score is rounded to two decimals and is at most 100. A finding the judge `refuted` always scores 0 and is only stored.
+
+```yaml
+scoring:
+  priority:
+    P0: 60            # 60 when left out
+    P1: 35            # 35 when left out
+    P2: 10            # 10 when left out
+  nature:
+    critical: 25      # 25 when left out
+    edge_case: 5      # 5 when left out
+  fix_effort:
+    easy: 10          # 10 when left out
+    hard: 0           # 0 when left out
+  verdict:
+    verified: 1       # 1 when left out
+    unverified: 0.5   # 0.5 when left out
+```
+
+| Label | Values | Range of the points |
+| --- | --- | --- |
+| `priority` | `P0`, `P1`, `P2` | 0-100 |
+| `nature` | `critical`, `edge_case` | 0-100 |
+| `fix_effort` | `easy`, `hard` | 0-100 |
+| `verdict` | `verified`, `unverified` | 0-1, a multiplier |
+
+- Every value is optional. A value left out keeps its default, so you can set only the ones you change.
+- Points take at most two decimals.
+- No other key is allowed in the block.
+
+With the defaults, a verified `P0` `critical` finding that is `easy` to fix scores 60 + 25 + 10 = 95 and becomes a line comment. The same finding `unverified` scores 47.5 and goes to the summary.
+
 ## Thresholds
 
-The `thresholds` set the scores for the actions `inline` and `summary` (see [the output](/docs/reviewing/#output)).
+The `thresholds` set the scores for the actions `inline` and `summary` (see [the output](/docs/reviewing/#output)). [Scoring](#scoring) tells how the score of a finding comes about.
 
 ```yaml
 thresholds:
