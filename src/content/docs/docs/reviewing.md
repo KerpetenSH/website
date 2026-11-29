@@ -33,6 +33,25 @@ Commit your work first. The review is of `HEAD`, but the tools read the files on
 - A tracked file with uncommitted changes stops the review with an error that names the files. Commit or stash them.
 - Untracked files do not matter. The tools only see files tracked at `HEAD`.
 
+### Skipped files
+
+Mechanical files are left out of the diff: lockfiles, minified files, snapshots, generated files and binary files. [`ignore` and `include`](/docs/configuration/#skipped-files) in `.kerpeten.yml` change the list.
+
+The output names every skipped file with its rule:
+
+```text
+review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v4
+skipped files: 3
+  bun.lock (lockfile)
+  logo.png (binary)
+  vendor/x.go (ignore: vendor/**)
+```
+
+- The `review:` line counts the reviewed files only. With no skipped file, the `skipped files` lines are not printed.
+- The reviewer is told the names of the skipped files, never their diff. It can still read a skipped text file with its tools.
+- A finding on a skipped file is kept. On a pull request it goes to the summary comment, not to a line.
+- When every changed file is skipped, the review ends with exit code 0 and no model call, and lists the files.
+
 ## Reviewing a pull request or merge request
 
 ```sh
@@ -587,6 +606,7 @@ The usage is reported per role: a `reviewer` entry, and a `judge` entry only whe
 | Key | When it is there |
 | --- | --- |
 | [`merge_request`](#the-merge-request-in-the-output) | With `--mr` |
+| [`skipped_files`](#skipped-files) | Always. Each entry has `file`, `rule` and, for the rule `ignore`, `pattern` |
 | `findings` | Always |
 | [`comment_plan`](#the-comment-plan) | When the review has a comment plan |
 | `usage` | Always |
