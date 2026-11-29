@@ -639,6 +639,12 @@ Three short sentences keep a label honest:
 | `open_question` | `verdict: unverified`: the one question that would settle it |
 | `origin_evidence` | `origin: pre_existing`: what shows the defect was there before |
 
+A `verified` with `trigger: unknown` counts as `unverified`: the callers were not readable, so nothing is verified. The output then shows the verdict that counted and says why, and `--json` adds the judge's own word as `judge_verdict`:
+
+```text
+verdict unverified (the judge said verified, but the trigger is unknown), impact broken, ...
+```
+
 The priority follows from the impact and the trigger:
 
 | Priority | Impact and trigger |
