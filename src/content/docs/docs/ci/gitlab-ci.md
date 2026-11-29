@@ -1,6 +1,6 @@
 ---
 title: GitLab CI
-description: "A job that runs a Kerpeten review on every merge request and keeps the findings with the pipeline. Writing comments to a merge request is not built yet."
+description: "A job that runs a Kerpeten review on every merge request, keeps the findings with the pipeline and can write them to the merge request as comments."
 ---
 
 This job reviews every merge request, prints the findings in its log and keeps them as an artifact of the pipeline. Add it to `.gitlab-ci.yml`:
@@ -24,7 +24,7 @@ kerpeten:
       - review.txt
 ```
 
-> **Status:** Writing comments to a merge request is not built yet. The job prints the findings. Keep `--dry-run` in the command: without it the review stops with exit code 2.
+This job needs no token and no `glab`. It names the change with `--base`, so it has no merge request to write to and runs with `--dry-run`: without it the review stops with exit code 2. To get the findings as comments on the merge request, see [Writing the comments](#writing-the-comments).
 
 ## Before the first run
 
@@ -44,7 +44,7 @@ kerpeten:
 
 ## With the title and the description
 
-With `--mr` Kerpeten reads the merge request itself, through `glab`. The reviewer then gets the title and the description, and the output has the [comment plan](/docs/reviewing/#the-comment-plan): the comments the review would write. It writes none of them.
+With `--mr` Kerpeten reads the merge request itself, through `glab`. The reviewer then gets the title and the description, and the output has the [comment plan](/docs/reviewing/#the-comment-plan): the comments the review would write. With `--dry-run`, as here, it writes none of them, so a token that only reads is enough.
 
 The job needs two more things:
 
@@ -92,7 +92,7 @@ Use `--base` with the last commit of the target branch, which GitLab gives in su
 
 ## Writing the comments
 
-Without `--dry-run`, the job writes its comments to the merge request:
+Take the job of [With the title and the description](#with-the-title-and-the-description) and drop `--dry-run`. The job then writes its comments to the merge request:
 
 ```yaml
   script:
