@@ -3,7 +3,7 @@ title: Kerpeten in a pipeline
 description: "What a pipeline job needs to run a Kerpeten review, what the job prints, writes and returns."
 ---
 
-A pipeline can run `kerpeten review` for every pull request or merge request. The job prints the findings in its log and can keep them as a file. On GitHub it also writes them to the pull request as comments.
+A pipeline can run `kerpeten review` for every pull request or merge request. The job prints the findings in its log and can keep them as a file. It can also write them to the pull request or merge request as comments.
 
 Start from a ready example:
 
@@ -12,7 +12,7 @@ Start from a ready example:
 
 Other systems work the same way. This page lists what a job needs.
 
-> **Status:** Kerpeten writes comments to a GitHub pull request. Writing to a GitLab merge request is not built yet: there the findings are in the job log or in a file the job keeps.
+> **Status:** Kerpeten writes comments to a GitHub pull request and to a GitLab merge request.
 
 ## What the job needs
 
@@ -36,7 +36,7 @@ Other systems work the same way. This page lists what a job needs.
 | The job needs | Only git | `gh` on GitHub or `glab` on GitLab, and a token that can read the pull request or merge request. To write comments, the token must also be allowed to comment |
 | The reviewer gets | The commit messages | The title and the description |
 | [Comment plan](/docs/reviewing/#the-comment-plan) in the output | No | Yes |
-| [Comments on the pull request](/docs/reviewing/#writing-the-comments-to-a-pull-request) | No | On GitHub, without `--dry-run` |
+| [Comments on the pull request or merge request](/docs/reviewing/#writing-the-comments-to-a-pull-request) | No | Without `--dry-run` |
 
 With `--base`, give the base commit. Without it Kerpeten asks for the default branch of `origin`, which a pipeline checkout often does not set. A review with `--base` writes no comment and needs `--dry-run`.
 
@@ -44,13 +44,13 @@ With `--base`, give the base commit. Without it Kerpeten asks for the default br
 kerpeten review --dry-run --base <base commit>
 ```
 
-With `--mr`, give the number. On GitHub this writes the comments to the pull request:
+With `--mr`, give the number. This writes the comments to the pull request or merge request:
 
 ```sh
 kerpeten review --mr <number>
 ```
 
-With `--dry-run` it writes nothing and shows the comments it would write. A GitLab merge request needs `--dry-run`:
+With `--dry-run` it writes nothing and shows the comments it would write:
 
 ```sh
 kerpeten review --dry-run --mr <number>
@@ -62,7 +62,7 @@ kerpeten review --dry-run --mr <number>
 
 - The findings go to standard output, as text, or as JSON with `--json`.
 - Messages about the run go to standard error. So standard output can be written to a file as it is.
-- Without `--dry-run`, on GitHub, the comments go to the pull request: one review with the line comments and one summary comment, which a later run updates.
+- Without `--dry-run`, the comments go to the pull request or merge request: the line comments, and one summary comment, which a later run updates.
 
 The exit code tells whether the review ran and wrote its comments. Findings do not change it:
 
@@ -70,7 +70,7 @@ The exit code tells whether the review ran and wrote its comments. Findings do n
 | --- | --- |
 | `0` | The review ran. It may have findings or none. When it was to write comments, all of them are written. |
 | `1` | The review could not finish: a model or the platform failed. Or a comment could not be written: the findings are still printed, and standard error says which comment and why. |
-| `2` | Something you can put right: a missing key, a wrong flag, no `.kerpeten.yml`, a checkout at another commit, a review without `--dry-run` that has no pull request on GitHub to write to. |
+| `2` | Something you can put right: a missing key, a wrong flag, no `.kerpeten.yml`, a checkout at another commit, a review without `--dry-run` and without `--mr`, which has no pull request or merge request to write to. |
 
 A job that writes comments can end with exit code 1 after it printed the findings. Show the output before the job fails, as the [GitHub Actions](/docs/ci/github-actions/) example does. [Reviewing](/docs/reviewing/#when-a-comment-cannot-be-written) lists the messages.
 

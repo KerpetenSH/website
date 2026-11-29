@@ -1,6 +1,6 @@
 ---
 title: GitLab CI
-description: "A job that runs a Kerpeten review on every merge request and keeps the findings with the pipeline. Writing comments to a merge request is not built yet."
+description: "A job that runs a Kerpeten review on every merge request, keeps the findings with the pipeline and can write them to the merge request as comments."
 ---
 
 This job reviews every merge request, prints the findings in its log and keeps them as an artifact of the pipeline. Add it to `.gitlab-ci.yml`:
@@ -24,7 +24,7 @@ kerpeten:
       - review.txt
 ```
 
-> **Status:** Writing comments to a merge request is not built yet. The job prints the findings. Keep `--dry-run` in the command: without it the review stops with exit code 2.
+This job needs no token and no `glab`. It names the change with `--base`, so it has no merge request to write to and runs with `--dry-run`: without it the review stops with exit code 2. To get the findings as comments on the merge request, see [Writing the comments](#writing-the-comments).
 
 ## Before the first run
 
@@ -44,7 +44,7 @@ kerpeten:
 
 ## With the title and the description
 
-With `--mr` Kerpeten reads the merge request itself, through `glab`. The reviewer then gets the title and the description, and the output has the [comment plan](/docs/reviewing/#the-comment-plan): the comments the review would write. It writes none of them.
+With `--mr` Kerpeten reads the merge request itself, through `glab`. The reviewer then gets the title and the description, and the output has the [comment plan](/docs/reviewing/#the-comment-plan): the comments the review would write. With `--dry-run`, as here, it writes none of them, so a token that only reads is enough.
 
 The job needs two more things:
 
@@ -89,6 +89,22 @@ Use `--base` with the last commit of the target branch, which GitLab gives in su
   script:
     - kerpeten review --dry-run --base "$CI_MERGE_REQUEST_TARGET_BRANCH_SHA" > review.txt
 ```
+
+## Writing the comments
+
+Take the job of [With the title and the description](#with-the-title-and-the-description) and drop `--dry-run`. The job then writes its comments to the merge request:
+
+```yaml
+  script:
+    - kerpeten review --mr "$CI_MERGE_REQUEST_IID"
+```
+
+- The token in `GITLAB_TOKEN` now needs the scope `api`; `read_api` only reads. `CI_JOB_TOKEN` is not enough.
+- A project access token is the tidy choice: the comments come from a bot user named after the token, not from a person.
+- A run after a push reviews [only the new commits](/docs/reviewing/#a-later-run).
+- The job ends with exit code 1 when a comment could not be written. The log says which one and why.
+
+[Reviewing](/docs/reviewing/#on-gitlab) has the details.
 
 ## Fail the job on a strong finding
 
