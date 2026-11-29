@@ -25,7 +25,8 @@ models:
 | [`models`](#models) | The reviewer model and the judge model | Required |
 | [`platform`](#platform) | `github` or `gitlab`, for `kerpeten review --mr` | The host of `origin` decides |
 | [`comment_language`](#comment-language) | The language of the findings | `en` |
-| [`ignore`](#ignored-files) | Changed files that are left out of the diff | `**/*.lock` and `**/generated/**` |
+| [`ignore`](#skipped-files) | More changed files to leave out of the diff | Only the built-in rules apply |
+| [`include`](#skipped-files) | Changed files that are always reviewed | None |
 | [`limits`](#limits) | Tool calls, time and line comments | No tool call limit, 60 minutes, 10 line comments |
 | [`scoring`](#scoring) | The points each label of the judge gives a finding | See [Scoring](#scoring) |
 | [`thresholds`](#thresholds) | The scores for the actions `inline` and `summary` | 60 and 20 |
@@ -133,16 +134,46 @@ comment_language: tr
 
 The fixed texts of a comment, such as the heading of the summary, are Turkish for `tr`, with or without a region, and English for every other language.
 
-## Ignored files
+## Skipped files
 
-`ignore` is a list of glob patterns. A changed file that matches one is left out of the diff. Left out, the list is `**/*.lock` and `**/generated/**`.
+Kerpeten leaves mechanical files out of the diff the models read: files a tool writes and nobody reads line by line. These rules are always on:
+
+| Rule | Files |
+| --- | --- |
+| `lockfile` | `*.lock` files such as `yarn.lock`, `bun.lock` and `Cargo.lock`, and `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `bun.lockb`, `go.sum`, `go.work.sum`, `packages.lock.json`, `gradle.lockfile`, `.terraform.lock.hcl`, `Package.resolved` |
+| `minified` | `*.min.js`, `*.min.mjs`, `*.min.cjs`, `*.min.css`, and the source maps of scripts and style sheets, such as `app.js.map` |
+| `snapshot` | `__snapshots__/` folders and `*.snap` files |
+| `generated` | `generated/` folders, `*.generated.*`, `*.pb.go`, `*_pb2.py`, `*_pb2_grpc.py` |
+| `binary` | Every file git calls binary |
+
+- The rules match in any folder.
+- Not in the list: `dist/`, `build/`, `vendor/`, `node_modules/` and database migrations. Add them with `ignore` when your project needs it.
+
+Two lists change what is skipped:
 
 ```yaml
 ignore:
-  - "**/*.lock"
-  - "**/generated/**"
-  - "**/*.snap"
+  - "vendor/**"
+  - "db/migrations/**"
+include:
+  - "**/bun.lock"
 ```
+
+- **`ignore` skips more files.** It adds to the built-in rules and never replaces them.
+- **`include` brings a file back.** A changed file that matches `include` is always reviewed. It wins over the built-in rules, over binary and over `ignore`.
+- `include` is not a list of the only files to review. A file that matches no pattern is reviewed as before.
+- `include: ["**"]` reviews every changed file.
+
+How a pattern is read:
+
+- It is matched against the path from the repository root. Upper and lower case differ.
+- `**/` also matches in the root: `**/*.lock` matches `bun.lock` and `apps/web/yarn.lock`. `*.lock` alone matches only in the root.
+- It must not start with `/`, `./` or `!`. There is no negation; use `include`.
+- A renamed file is matched by its new path.
+
+A review [lists every skipped file](/docs/reviewing/#skipped-files) with its rule.
+
+> **Upgrading from 0.3.0:** `ignore` used to replace a default of two patterns. Now it adds to the built-in rules, so `ignore: []` no longer means "review everything". Write `include: ["**"]` for that.
 
 ## Limits
 
