@@ -409,7 +409,7 @@ scope: incremental, since last reviewed commit 69435fefd9f2
 - **Only your own summary counts.** A summary comment of another account is ignored, whatever its marker says. So nobody else's comment can make your review skip commits.
 - **In GitHub Actions, "your own" is `github-actions[bot]`.** The workflow's own token cannot read its account, so Kerpeten takes the name that token writes under. A job that uses the token of another app reviews the whole pull request each time.
 - **The summary shows the latest run.** After an incremental run it lists only that run's findings and says so: "Reviewed only the commits after `<commit>`. Earlier findings are not listed again." The line comments of earlier runs stay.
-- **A run that was not whole does not move the last reviewed commit.** That is a run a limit ended early, a run where the judge could not judge a finding, or a run where a line comment could not be written. So the next run does not skip what this one missed.
+- **A run that was not whole does not move the last reviewed commit.** That is a run a limit ended early, a run whose diff was too long for the reviewer to read whole, a run where the judge could not judge a finding, or a run where a line comment could not be written. So the next run does not skip what this one missed.
 - **`--dry-run --mr` chooses in the same way.** It writes nothing, so it never moves the last reviewed commit.
 - **Nothing is fetched.** The last reviewed commit must be in your clone.
 
@@ -652,6 +652,12 @@ Three short sentences keep a label honest:
 | `open_question` | `verdict: unverified`: the one question that would settle it |
 | `origin_evidence` | `origin: pre_existing`: what shows the defect was there before |
 
+A `verified` with `trigger: unknown` counts as `unverified`: the callers were not readable, so nothing is verified. The output then shows the verdict that counted and says why, and `--json` adds the judge's own word as `judge_verdict`:
+
+```text
+verdict unverified (the judge said verified, but the trigger is unknown), impact broken, ...
+```
+
 The priority follows from the impact and the trigger:
 
 | Priority | Impact and trigger |
@@ -715,8 +721,21 @@ The usage is reported per role: a `reviewer` entry, and a `judge` entry only whe
 | [`skipped_files`](#skipped-files) | Always. Each entry has `file`, `rule` and, for the rule `ignore`, `pattern` |
 | `findings` | Always |
 | [`comment_plan`](#the-comment-plan) | When the review has a comment plan |
+| `diff_cut_at` | When the diff was [too long](#a-diff-that-is-too-long) and cut |
 | `usage` | Always |
 
 ### Limits that end a review early
 
 A limit that ends the reviewer early and a limit that ends the judge stage are reported on stderr as separate lines, each with its reason, also with `--json`.
+
+### A diff that is too long
+
+The reviewer reads at most 400,000 characters of the diff. A longer diff is cut there, and the run says so everywhere:
+
+```text
+review: DIFF CUT at 400000 characters, the reviewer's input limit; the rest of the diff was not read
+```
+
+- stderr has the same line, and `--json` has `"diff_cut_at": 400000`.
+- The summary comment says that the diff was too long to be read whole, so findings may be missing.
+- The run is not whole, so the [last reviewed commit](#a-later-run) does not move, and the next run reads the same range again.
