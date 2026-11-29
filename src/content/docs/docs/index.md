@@ -53,18 +53,18 @@ Kerpeten reviews a code change with two models. The reviewer model reports defec
 
 ## What you get
 
-One block for each finding. This is the start of the output of a real run on a small test repository:
+One block for each finding. This is the start of the output of a run on a small test repository:
 
 ```text
 review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v4
 findings: 4
 - src/flows/partialRefund.ts:10-10 [bug] The handling fee is not rounded down to whole cents.
-  verdict verified, priority P1, nature critical, fix_effort easy, score 70, action inline
+  verdict verified, impact broken, trigger normal, fix_effort easy, origin introduced, priority P1, score 75, action inline
   For a request of 100 cents the 1.5% fee is taken as 1.5 cents instead of being rounded down to 1 cent. The flow returns 98.5 cents instead of 99.
   fix Round the handling fee down to whole cents before you take it from the refund.
 ```
 
-The reviewer wrote the finding and the `fix`. The judge gave the `verdict`. The `score` goes from 0 to 100, and `action inline` means the finding scores high enough for a comment on its line. [Reviewing](/docs/reviewing/#output) explains every field.
+The reviewer wrote the finding and the `fix`. The judge marked the facts, from `verdict` to `origin`. Kerpeten worked out the `priority` and the `score`, which goes from 0 to 100, and `action inline` means the finding scores high enough for a comment on its line. [Reviewing](/docs/reviewing/#output) explains every field.
 
 ## What is reviewed
 
