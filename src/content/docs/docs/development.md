@@ -26,7 +26,8 @@ bun run check
 bun run build -- --target linux-x64
 ```
 
-- `check` runs the linter, the type check, the tests and the source layout rules.
+- `check` runs the linter, the type check, the tests, `no-comments`, `blank-lines` and the source layout rules.
+- `no-comments` refuses a comment in the code other than a `/** */` doc comment. `blank-lines` asks for an empty line before `return` and `throw`, around a statement of several lines, between statements of different kinds, and between class members other than one-line fields. `bun run format` adds the missing empty lines.
 - `build` writes a standalone binary to `dist/`, which runs from any directory. The targets are `linux-x64`, `linux-arm64` and `darwin-arm64`.
 - `bun run npm-packages` writes the npm packages to `dist/npm/`: the `kerpeten` package with the launcher, and one `@kerpetensh/kerpeten-<target>` package with the binary of each target.
 - `bun run npm-smoke` installs them with npm into an empty directory and runs the installed command.
@@ -48,15 +49,16 @@ import { AnthropicAdapter } from "@kerpetensh/harness-kit/ai-sdk";
 
 `check` refuses a copy of the kit in the repository and an import by a path into the package.
 
-Kerpeten needs version 0.2.0 or later. It gives the text of a comment to `gh` on standard input, which the kit can do from that version on.
+Kerpeten needs version 0.2.0 or later. It gives the text of a comment to `gh` and to `glab` on standard input, which the kit can do from that version on.
 
 ## Tests and the platform
 
 Tests never write to a real platform.
 
 - `test/capability/platform/FakeGitHub.ts` is a GitHub in one file, behind a fake `gh`. `fakeGitHub(dir)` in `platform-utils.ts` sets it up.
+- `test/capability/platform/FakeGitLab.ts` is the same for GitLab, behind a fake `glab`. `fakeGitLab(dir)` sets it up.
 - It keeps what is written, so a test can run a command twice against it.
-- The comments are written by the capability `github-comment-writer`, which `kerpeten capabilities` lists. It declares no permission, so no tool of a model can take it. `github-platform` still only reads.
+- The comments are written by the capabilities `github-comment-writer` and `gitlab-comment-writer`, which `kerpeten capabilities` lists. They declare no permission, so no tool of a model can take them. `github-platform` and `gitlab-platform` only read.
 
 ## Changesets
 

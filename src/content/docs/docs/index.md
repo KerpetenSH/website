@@ -24,7 +24,7 @@ Kerpeten reviews a code change with two models. The reviewer model reports defec
    kerpeten init
    ```
 
-   `init` asks for the provider and the model of the reviewer and of the judge, and for the comment language. It writes `.kerpeten.yml` to the root of the repository and tells you what is still missing: ripgrep, a key or a sign-in.
+   `init` asks for the provider and the model of the reviewer and of the judge, and for the comment language. It writes `.kerpeten.yml` to the root of the repository and tells you what is still missing: ripgrep, a key or a sign-in. [kerpeten init](/docs/configuration/#kerpeten-init) has the details.
 
 3. Set the key of your provider, with your key in the place of `<your key>`:
 
@@ -103,11 +103,35 @@ A model of `anthropic`, `openai` or `openrouter` can also send its requests to [
 | Command | What it does |
 | --- | --- |
 | `kerpeten init` | Asks for the models and the comment language, writes `.kerpeten.yml` and checks the setup |
-| `kerpeten review --dry-run [--base <rev>] [--mr <n>] [--context-file <path>] [--extra-context <path or ->] [--json]` | Reviews the change and prints the findings. Writes nothing |
-| `kerpeten review --mr <n> [--context-file <path>] [--extra-context <path or ->] [--json]` | Reviews pull request or merge request `n`, writes its comments to it and prints the findings |
+| `kerpeten review --dry-run [--full] [--base <rev>] [--mr <n>] [--context-file <path>] [--extra-context <path or ->] [--json] [--read \| --all]` | Reviews the change and prints the findings. Writes nothing |
+| `kerpeten review --mr <n> [--full] [--context-file <path>] [--extra-context <path or ->] [--json] [--read \| --all]` | Reviews pull request or merge request `n`, writes its comments to it and prints the findings |
 | `kerpeten auth login \| logout \| status [--models]` | Signs in with ChatGPT for models with `provider: chatgpt` |
-| `kerpeten self-check` | Checks the build without the network |
+| `kerpeten self-check` | Checks the build without the network: prints the version and hash of each prompt in the build and runs one scripted model round trip |
 | `kerpeten capabilities` | Lists what the build can reach (git, the file system, other processes) with the permission each one needs, the permission groups, and the harnesses with the permissions they list |
+
+The flags of `review`:
+
+| Flag | What it does |
+| --- | --- |
+| `--dry-run` | Writes nothing; prints the findings and, with `--mr`, the comments it would write |
+| `--full` | With `--mr`: reviews the whole pull request or merge request again, not only the [new commits](/docs/reviewing/#a-later-run). Without `--mr` a review always covers the whole change |
+| `--base <rev>`, `--mr <n>` | [What is reviewed](/docs/reviewing/#what-is-reviewed) |
+| `--context-file <path>` | Findings that are already known, which the reviewer does not report again. See [Known findings](/docs/reviewing/#known-findings) |
+| `--extra-context <path or ->` | Text from outside the repository. See [Extra context](/docs/reviewing/#extra-context) |
+| `--json` | Prints the result as JSON |
+| `--read`, `--all` | The [permission group](/docs/reviewing/#permission-groups) of the models' tools. `--all` when neither is given |
+
+`kerpeten self-check` prints one line per prompt and one for the round trip:
+
+```text
+self-check: reviewer prompt v4 embedded, sha256 <hash>
+self-check: judge prompt v5 embedded, sha256 <hash>
+self-check: model SDK round trip passed: tool call, tool result and structured output
+```
+
+When the round trip fails, it prints `self-check: model SDK round trip: <error>` on stderr and ends with exit code 1.
+
+`kerpeten --help` or `-h` prints the usage of every command. `kerpeten --version` or `-v` prints the version.
 
 ## Platforms
 

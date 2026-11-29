@@ -26,7 +26,7 @@ Other systems work the same way. This page lists what a job needs.
 | A clean checkout | The working copy at the last commit of the change, with no changed tracked files. |
 
 - A ChatGPT plan does not work in a pipeline: its sign-in needs a browser on the same machine. Use a model with an API key.
-- Without a version after the name, npm installs the newest Kerpeten on every run. To install the same version on every run, name it: `npm install -g kerpeten@0.3.0`. Writing comments to a GitHub pull request needs 0.3.0 or later.
+- Without a version after the name, npm installs the newest Kerpeten on every run. To install the same version on every run, name it: `npm install -g kerpeten@0.3.0`. Writing comments to a GitHub pull request needs 0.3.0 or later. Writing comments to a GitLab merge request, [incremental reviews](/docs/reviewing/#a-later-run) and the [facts the judge marks](/docs/reviewing/#what-the-judge-marks) need the first release after 0.3.0.
 
 ## Two ways to name the change
 

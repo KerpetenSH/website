@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: "The settings in .kerpeten.yml: models, keys, other endpoints, the platform, limits, scoring and thresholds."
+description: "The settings in .kerpeten.yml: models, keys, other endpoints, the platform, limits, scoring and thresholds; kerpeten init and the log."
 ---
 
 Kerpeten reads its settings from `.kerpeten.yml` in the root of the repository you review. Only `models` is required:
@@ -15,8 +15,43 @@ models:
     model: <model-id>
 ```
 
-- `kerpeten init` writes the file for you from a few questions, or you write it by hand. `init` never changes a `.kerpeten.yml` that is already there.
+- [`kerpeten init`](#kerpeten-init) writes the file for you from a few questions, or you write it by hand. `init` never changes a `.kerpeten.yml` that is already there.
 - Commit the file, so that everyone on the project reviews with the same settings.
+- The file may be at most 1,048,576 bytes (1 MiB).
+
+Without the file, a review stops with exit code 2:
+
+```text
+kerpeten review: invalid configuration: /path/to/your-repository/.kerpeten.yml: not found; models.reviewer and models.judge must be configured
+```
+
+## kerpeten init
+
+`kerpeten init` asks a few questions on standard output and writes `.kerpeten.yml` to the root of the git repository:
+
+1. The provider of the reviewer, as a number: ChatGPT plan, Anthropic, OpenAI or OpenRouter.
+2. The model of the reviewer. For a ChatGPT plan you pick it by number from the models of your plan when you are signed in; otherwise you type the model id.
+3. Whether the judge uses the same provider and model, `y` or `n`. With `n` it asks the provider and the model of the judge too.
+4. The comment language, as a tag such as `en`, `tr` or `de`.
+
+An answer that is not valid gets a short reason, and the question is asked again. Then `init` checks the setup, prints `ok:` or `missing:` for ripgrep and for each key or sign-in, and ends with exit code 0, also when something is missing.
+
+It reads the answers line by line from standard input, so it can be scripted. This sets up Anthropic for both models, with English comments:
+
+```sh
+printf '%s\n' 2 "<model-id>" y en | kerpeten init
+```
+
+It stops with exit code 2 and writes nothing when:
+
+| Case | Message |
+| --- | --- |
+| `.kerpeten.yml` is already there | `` <path> already exists; init does not change it. Edit it by hand, or remove it and run `kerpeten init` again `` |
+| The directory is not in a git repository | `` <directory> is not inside a git work tree; run `kerpeten init` inside the repository you want to review `` |
+| Standard input ends before the last answer | `standard input ended before every question was answered; no file was written` |
+| Standard input cannot be read or is not UTF-8 | The reason, then `; no file was written` |
+
+An answer may be at most 1,000 characters. A longer one is refused with `The answer is too long.` and the question is asked again.
 
 ## The settings
 
@@ -30,6 +65,10 @@ models:
 | [`limits`](#limits) | Tool calls, time and line comments | No tool call limit, 60 minutes, 10 line comments |
 | [`scoring`](#scoring) | The points behind the score of a finding | See [Scoring](#scoring) |
 | [`thresholds`](#thresholds) | The scores for the actions `inline` and `summary` | 60 and 30 |
+| [`openrouter`](#openrouter) | `zdr`: zero data retention for OpenRouter models | `zdr: true` |
+| `backend` | `url`: the address of the [backend](/docs/api/) | None |
+
+`backend.url` is accepted and checked: an `http://` or `https://` URL of at most 2,048 characters, without a user or a password. Nothing uses it yet.
 
 ## Requirements
 
@@ -102,13 +141,34 @@ A model of `anthropic`, `openai` or `openrouter` can send its requests to anothe
 
 | Setting | Rule |
 | --- | --- |
-| `base_url` | Must start with `https://` |
-| `api_key_env` | The variable that holds the key for the address. Its name must end in `_API_KEY` |
+| `base_url` | Must start with `https://`. No user or password in it, and at most 2,048 characters |
+| `api_key_env` | The variable that holds the key for the address. See the rule for its name below |
 | `KERPETEN_TRUSTED_ENDPOINTS` | Lists each pair as `<KEY_NAME>=<base_url>`. Several entries are separated by a comma or a space |
 
 The list is there so that a `.kerpeten.yml` in a repository cannot send your key to an address you did not choose.
 
 A model that only has a key name other than the provider default, and no `base_url`, is listed as `<KEY_NAME>=<provider>`.
+
+The name in `api_key_env`:
+
+- matches `^[A-Z][A-Z0-9_]*_API_KEY$`: upper case letters, digits and `_`, starting with a letter and ending in `_API_KEY`,
+- has at most 128 characters,
+- does not start with `CI_`, `GITHUB_`, `GITLAB_`, `GLAB_`, `GH_`, `KERPETEN_`, `ACTIONS_` or `RUNNER_`, so that it cannot name a variable of the pipeline, the platform or Kerpeten.
+
+## OpenRouter
+
+`openrouter.zdr` is `true` when left out. Then each request of a model with `provider: openrouter` asks OpenRouter to use only endpoints with zero data retention (OpenRouter's `provider.zdr` option).
+
+- It applies to an `openrouter` model without a `base_url`. A model behind another `base_url`, and the other providers, send no such option.
+- It holds for the reviewer and the judge alike.
+- To turn it off:
+
+  ```yaml
+  openrouter:
+    zdr: false
+  ```
+
+- The block takes no other key.
 
 ## Platform
 
@@ -163,6 +223,8 @@ include:
 - **`include` brings a file back.** A changed file that matches `include` is always reviewed. It wins over the built-in rules, over binary and over `ignore`.
 - `include` is not a list of the only files to review. A file that matches no pattern is reviewed as before.
 - `include: ["**"]` reviews every changed file.
+
+Each list holds at most 200 patterns. A pattern has 1 to 512 characters and no control characters.
 
 How a pattern is read:
 
@@ -290,3 +352,22 @@ Three rules come before the thresholds:
 - A finding that is not verified never gets a line comment. When its impact is `broken` or heavier and the judge named an open question, it goes to the summary, which shows the question. Every other one is only stored.
 - A defect that was there before the change (`origin: pre_existing`), or whose origin is not known, goes to the summary at most: a score for a line comment takes it to the summary instead, never out of it.
 - A `refuted` finding is only stored.
+
+## The log
+
+Kerpeten writes its log to standard error, one line per event. The result of a review goes to standard output.
+
+```text
+2026-11-29T10:00:00.000Z INFO "review started" command=review mode=local-branch provider=anthropic ...
+```
+
+`KERPETEN_LOG_LEVEL` sets the lowest level that is shown:
+
+| Value | Shown |
+| --- | --- |
+| `debug` | Every line |
+| `info` | `info`, `warn` and `error`. The default |
+| `warn` | `warn` and `error` |
+| `error` | `error` only |
+
+Upper and lower case both work. Any other value counts as `info`.
