@@ -1,13 +1,12 @@
 ---
 title: Roadmap
-description: "What comes next for Kerpeten: incremental review, skills, the backend, parallel reviewers and plugins."
+description: "What comes next for Kerpeten: parallel reviewers, skills, the backend and plugins."
 ---
 
 This page lists the features planned for Kerpeten. They are not built yet. The items have no dates, and the details may change as they are built.
 
 | Area | Feature | Depends on |
 | --- | --- | --- |
-| Review | [Incremental review](#incremental-review) | |
 | Review | [Parallel reviewers](#parallel-reviewers) | [Fingerprints](#findings-and-fingerprints) |
 | Skills | [Review skills](#review-skills) | |
 | Skills | [A standard skill API](#a-standard-skill-api) | |
@@ -16,12 +15,6 @@ This page lists the features planned for Kerpeten. They are not built yet. The i
 | Extensions | [Plugins](#plugins) | |
 
 ## Review
-
-### Incremental review
-
-**Today:** every run reviews the whole change. When a new commit is pushed to a pull request, the review starts again from the base, and the commits that were already reviewed are reviewed again.
-
-**Planned:** the first run reviews the whole pull request or merge request. A later run reviews only what changed since the last reviewed commit. This makes a review on every push faster and cheaper, and it keeps the findings of earlier runs from coming back.
 
 ### Parallel reviewers
 

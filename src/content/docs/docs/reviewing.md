@@ -51,6 +51,7 @@ skipped files: 3
 - The reviewer is told the names of the skipped files, never their diff. It can still read a skipped text file with its tools.
 - A finding on a skipped file is kept. On a pull request it goes to the summary comment, not to a line.
 - When every changed file is skipped, the review ends with exit code 0 and no model call, and lists the files.
+- An [incremental run](#a-later-run) lists the skipped files of the commits it reviewed, not of the whole pull request.
 
 ## Reviewing a pull request or merge request
 
@@ -269,7 +270,7 @@ A pull request or merge request has one summary comment. It:
 - The comments that are already there are read only to find the ones Kerpeten wrote. The models do not get them.
 - Kerpeten knows its comments by the marker, never by the author: a local review writes from your own account.
 - On GitLab a line comment is a note in the diff.
-- A finding counts as already written only for the commit it was written for. After a new commit it is written again.
+- A finding counts as already written only for the commit it was written for. A [later run](#a-later-run) reviews only the new commits, so the finding does not come back. A full review at a new commit writes it again.
 - A finding that an earlier summary comment lists does not count as written.
 
 ### Length limits
@@ -350,18 +351,49 @@ The other forms of the command:
 | `kerpeten review --mr 12` in a GitLab repository | Writing to a GitLab merge request is not built yet. The review stops with exit code 2 before any model is called and says to run with `--dry-run` |
 | `kerpeten review` without `--mr` | There is no pull request to write to. The review stops with exit code 2 and says to give `--mr <n>` or `--dry-run` |
 
-### A second run
+### A later run
 
-A second run writes no comment twice:
+The first run reviews the whole pull request. A later run reviews only the commits that came after the last reviewed one:
 
 ```text
-comment plan: 0 line comments, 0 in the summary, 1 already written, 0 stored
-comments written: 0 line comments, summary comment github:issue_comment/3051872264
+review: 69435fefd9f2..a81c03e4d7b5, 1 changed files, prompt reviewer v4
+scope: incremental, since last reviewed commit 69435fefd9f2
 ```
 
-- A finding whose line comment is already there for the same commit gets the action `suppressed_duplicate`.
-- The summary comment is updated.
-- Kerpeten knows its own comments by the hidden [marker](#a-line-comment) at the end of each comment, not by their author.
+| Run | What it reviews |
+| --- | --- |
+| The first run | The whole pull request |
+| A later run, after new commits | Only the commits after the last reviewed one |
+| A later run, nothing new | Nothing. No model is called, nothing is written, exit code 0 |
+| Any run with `--full` | The whole pull request again |
+
+- **Where the last reviewed commit lives.** In the hidden [marker](#the-summary-comment) of the summary comment, and nowhere else. Delete your summary comment and the next run reviews the whole pull request.
+- **Only your own summary counts.** A summary comment of another account is ignored, whatever its marker says. So nobody else's comment can make your review skip commits.
+- **The summary shows the latest run.** After an incremental run it lists only that run's findings and says so: "Reviewed only the commits after `<commit>`. Earlier findings are not listed again." The line comments of earlier runs stay.
+- **A run that was not whole does not move the last reviewed commit.** That is a run a limit ended early, a run where the judge could not judge a finding, or a run where a line comment could not be written. So the next run does not skip what this one missed.
+- **`--dry-run --mr` chooses in the same way.** It writes nothing, so it never moves the last reviewed commit.
+- **Nothing is fetched.** The last reviewed commit must be in your clone.
+
+With `--full` at a commit that was reviewed before, no comment is written twice: a finding whose line comment is already there for the same commit gets the action `suppressed_duplicate`, and the summary comment is updated.
+
+### When a later run reviews everything
+
+Sometimes the last reviewed commit cannot be used. The run then reviews the whole pull request and says why:
+
+```text
+scope: full, fallback: the last reviewed commit is no longer part of the branch (last reviewed commit 69435fefd9f2)
+```
+
+| Reason in `--json` | What happened |
+| --- | --- |
+| `account_unknown` | The account that runs the review could not be read. The default token of a GitHub Actions job is such a token |
+| `other_account` | The summary comment that is there was written by another account |
+| `not_whole` | The last review was not whole |
+| `commit_missing` | The last reviewed commit is not in your clone |
+| `not_ancestor` | The last reviewed commit is no longer part of the branch, as after a rebase or a force-push |
+| `base_moved` | The base branch was merged into the branch since the last review |
+
+On GitLab every run reviews the whole merge request for now.
 
 ### The written comments in the output
 
@@ -514,6 +546,8 @@ The summary comment on a pull request may be one your account cannot change, bec
 | Two runs for the same pull request at the same time | They are not kept apart. Both read the comments before either writes, so both can write the line comment of a finding and both can make a summary comment. A later run treats both line comments as written, updates the first summary comment and logs a warning that names the others. Delete the extra comments by hand |
 | A partial run after a complete one | The summary comment always shows the latest run. A run that a limit ended early replaces the summary of a complete run of the same commit, so a finding that only the complete run had is no longer in it. The new summary says that the review is partial. The line comments of the earlier run stay |
 | A commit that arrives after the last read of the pull request | It is not seen. The comments are written for the commit before it: the line comments are sent with the reviewed commit, and the summary names it |
+| Several accounts on one pull request | Accounts with write access update the same summary comment. Only its author gets incremental reviews; every other account reviews the whole pull request each time |
+| A summary comment written by Kerpeten 0.3.0 | It names the head commit also when that run was partial. The first run after the update trusts it. Use `--full` once when in doubt |
 | A summary that would be too long | It shows the findings that fit and says how many it leaves out. A finding it leaves out gets the action `stored` and no `comment_ref`. When the plan was to write that finding, the command ends with exit code 1 |
 
 ## Extra context
@@ -606,6 +640,9 @@ The usage is reported per role: a `reviewer` entry, and a `judge` entry only whe
 | Key | When it is there |
 | --- | --- |
 | [`merge_request`](#the-merge-request-in-the-output) | With `--mr` |
+| [`review_scope`](#a-later-run) | Always: `full` or `incremental` |
+| `reviewed_from_sha` | With `incremental`: the last reviewed commit. When it is the head commit, nothing was new |
+| [`full_fallback_reason`](#when-a-later-run-reviews-everything) | When a later run reviewed the whole pull request |
 | [`skipped_files`](#skipped-files) | Always. Each entry has `file`, `rule` and, for the rule `ignore`, `pattern` |
 | `findings` | Always |
 | [`comment_plan`](#the-comment-plan) | When the review has a comment plan |
