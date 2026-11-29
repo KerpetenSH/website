@@ -158,11 +158,15 @@ The order is fixed, so that a review that cannot run costs nothing:
 1. The platform is chosen and the project is read from `origin`.
 2. The tool reads the pull request or merge request of that project.
 3. `HEAD` is checked against its last commit, and the base commit is looked up.
-4. The uncommitted changes are checked.
-5. The diff is made.
-6. The comments of the pull request or merge request are read with the same tool.
+4. The [`--context-file`](#known-findings) file is read.
+5. The uncommitted changes are checked.
+6. The [`--extra-context`](#extra-context) text is read.
+7. The diff is made.
+8. The comments of the pull request or merge request are read with the same tool.
+9. On GitLab, a run that is to write checks for [draft comments of your own](#on-gitlab).
+10. When a summary comment of Kerpeten is there, the account that runs the review is read, to choose [what a later run reviews](#a-later-run).
 
-Only then is a model called. The comments are written last, after both models ran.
+Before these, the configuration is loaded and the keys of both models are checked. Only then is a model called. The comments are written last, after both models ran.
 
 ### Errors
 
@@ -422,7 +426,7 @@ On GitLab the "nothing new" line ends with `the whole merge request again`.
 
 - **Where the last reviewed commit lives.** In the hidden [marker](#the-summary-comment) of the summary comment, and nowhere else. Delete your summary comment and the next run reviews the whole pull request.
 - **Only your own summary counts.** A summary comment of another account is ignored, whatever its marker says. So nobody else's comment can make your review skip commits.
-- **In GitHub Actions, "your own" is `github-actions[bot]`.** The workflow's own token cannot read its account, so Kerpeten takes the name that token writes under. A job that uses the token of another app reviews the whole pull request each time.
+- **In GitHub Actions, "your own" is `github-actions[bot]`.** The workflow's own token cannot read its account: GitHub answers HTTP 403. When that happens and the variable `GITHUB_ACTIONS` is `true`, as GitHub Actions sets it in every job, Kerpeten takes the name that token writes under and logs a warning. A job that uses the token of another app reviews the whole pull request each time.
 - **The summary shows the latest run.** After an incremental run it lists only that run's findings and says so: "Reviewed only the commits after `<commit>`. Earlier findings are not listed again." The line comments of earlier runs stay.
 - **A run that was not whole does not move the last reviewed commit.** That is a run a limit ended early, a run whose diff was too long for the reviewer to read whole, a run where the judge could not judge a finding, or a run where a line comment could not be written. So the next run does not skip what this one missed.
 - **`--dry-run --mr` chooses in the same way.** It writes nothing, so it never moves the last reviewed commit.
@@ -510,7 +514,7 @@ Two more kinds exist:
 | Exit code | When |
 | --- | --- |
 | `0` | The review ran and every planned comment was written |
-| `1` | A finding that was to be written is in no written comment, or [nothing was written](#when-nothing-is-written). Also, as in a dry run, when the platform failed or the reviewer gave no result |
+| `1` | A finding that was to be written is in no written comment, or [nothing was written](#when-nothing-is-written). Also, as in a dry run, when the platform failed or the reviewer gave no result. The line for that is `kerpeten review: the reviewer gave no result (<reason>): <error>`, with a [reason](#limits-that-end-a-review-early) such as `model_error` |
 | `2` | A wrong input, as in a dry run. Also a review without `--dry-run` that has no `--mr`, or a GitLab merge request on which your account has [draft comments of its own](#on-gitlab) |
 
 These count as written, so the exit code stays 0:
@@ -617,6 +621,43 @@ kerpeten review --dry-run --extra-context - < ticket.txt
 - It must be UTF-8 text of at most 20,000 characters. A source that cannot be read, is not text, is empty or is longer stops the review before any model is called. Nothing is cut.
 - There is no `.kerpeten.yml` setting for it, so a reviewed change cannot pull a file into the review.
 
+## Known findings
+
+`--context-file <path>` gives the reviewer findings that are already known, so that it does not report them again. The file is JSON:
+
+```json
+{
+  "known": [
+    { "title": "Division by zero is not handled", "file": "src/a.ts" },
+    { "title": "The fee is not rounded", "file": "src/flows/partialRefund.ts", "reason": "Fees are rounded by the caller" }
+  ]
+}
+```
+
+| Key | What it is |
+| --- | --- |
+| `known` | Required. The list of known findings; it may be empty |
+| `title`, `file` | Required in each entry: the title of the finding and its file |
+| `reason` | Optional: why it is not a defect |
+
+- **What the reviewer gets.** One line per entry: the file, the title and, with a `reason`, "marked as not a defect" and the reason. Each of the three is cut to 500 characters and put on one line. The judge does not get them.
+- **How much.** At most 200 entries and 40,000 characters. The rest is left out, and a warning on stderr says how many.
+- **The file.** UTF-8 JSON of at most 5,000,000 bytes. Other keys are ignored.
+- **A bad file** stops the review with exit code 2 before any model is called. The message names the file and the problem: it cannot be read, is too large, is not valid JSON, or is `not a context pack` with the keys that are wrong.
+
+## Permission groups
+
+`--read` and `--all` choose the permission group of a review: which permissions the tools of the reviewer and the judge get.
+
+| Flag | Permissions |
+| --- | --- |
+| `--all` | Every permission. The default when neither flag is given |
+| `--read` | `repo:read` and `repo:search`: read and search the files of the repository |
+
+- Both models list only `repo:read` and `repo:search` for their tools (`read_file`, `list_dir`, `grep`, `glob`). So today both groups give them the same tools.
+- Two at once is a usage error with exit code 2: `kerpeten review: give at most one permission group flag, not --all and --read`.
+- `kerpeten capabilities` lists the groups and the permissions each model lists.
+
 ## Rule files
 
 A change that breaks a rule in your `AGENTS.md` or `CLAUDE.md` is a finding with the category `convention`. Its evidence cites the rule line. Here `AGENTS.md` asks for snake_case and the change writes camelCase:
@@ -640,8 +681,28 @@ A change that breaks a rule in your `AGENTS.md` or `CLAUDE.md` is a finding with
 
 ## The judge
 
-1. The candidate filter drops findings whose file or lines do not exist at `HEAD`.
+1. The candidate filter checks each finding against the files at `HEAD`. It drops a finding that does not point at real lines, and clips a long one.
 2. Each kept finding goes to the judge in its own call.
+
+The filter drops a finding for one of these reasons:
+
+| Reason | The finding |
+| --- | --- |
+| `bad_path` | Its path is empty, absolute, ends with `/` or has a `.` or `..` part |
+| `no_file` | Its file is not in the commit `HEAD` |
+| `unreadable_file` | Its file is larger than 20 MiB or is not UTF-8 text |
+| `bad_range` | Its last line comes before its first line |
+| `line_outside` | Its last line is after the end of the file |
+| `blank_range` | All its lines are empty |
+
+A finding of more than 50 lines is clipped to its first 50 lines. The text output counts both after the findings, only when there are any:
+
+```text
+dropped: no_file 1, line_outside 2
+clipped to 50 lines: 1
+```
+
+Each dropped finding is also in the log, with its reason.
 
 When no finding is left, because the reviewer reported none or the filter dropped them all, the judge is not called.
 
@@ -723,6 +784,18 @@ About the action:
 
 The usage is reported per role: a `reviewer` entry, and a `judge` entry only when the judge ran. The `judge` entry is the sum of all judge calls. When the change is empty, no model runs and the usage list is empty.
 
+The text output ends with these lines:
+
+```text
+usage: reviewer anthropic/<model-id>: 12 calls, 184220 input tokens, 3150 output tokens, cache read 150000
+usage: judge anthropic/<model-id>: 9 calls, 95410 input tokens, 2210 output tokens
+tool calls: 14
+judge tool calls: 22
+```
+
+- `cache read` and `cache write` are there only when the provider reports them.
+- `tool calls:` counts the tool calls of the reviewer, `judge tool calls:` those of all judge calls together. Both lines are always there, also with 0.
+
 ### JSON
 
 `--json` prints the same fields:
@@ -733,15 +806,99 @@ The usage is reported per role: a `reviewer` entry, and a `judge` entry only whe
 | [`review_scope`](#a-later-run) | Always: `full` or `incremental` |
 | `reviewed_from_sha` | With `incremental`: the last reviewed commit. When it is the head commit, nothing was new |
 | [`full_fallback_reason`](#when-a-later-run-reviews-everything) | When a later run reviewed the whole pull request |
+| `diff_cut_at` | When the diff was [too long](#a-diff-that-is-too-long) and cut |
 | [`skipped_files`](#skipped-files) | Always. Each entry has `file`, `rule` and, for the rule `ignore`, `pattern` |
 | `findings` | Always |
 | [`comment_plan`](#the-comment-plan) | When the review has a comment plan |
-| `diff_cut_at` | When the diff was [too long](#a-diff-that-is-too-long) and cut |
 | `usage` | Always |
+
+One finding has these keys, in this order:
+
+```json
+{
+  "file": "src/flows/partialRefund.ts",
+  "start_line": 10,
+  "end_line": 10,
+  "category": "bug",
+  "title": "The handling fee is not rounded down to whole cents.",
+  "body": "For a request of 100 cents ...",
+  "fix": "Round the handling fee down to whole cents before you take it from the refund.",
+  "evidence": [{ "location": "src/flows/partialRefund.ts:10", "note": "The percentage is stored without rounding ..." }],
+  "verdict": "verified",
+  "impact": "broken",
+  "trigger": "normal",
+  "fix_effort": "easy",
+  "origin": "introduced",
+  "rationale": "A request of 100 cents passes the check ...",
+  "priority": "P1",
+  "score": 75,
+  "action": "inline"
+}
+```
+
+- `judge_verdict` comes after `verdict`, when the [verdict that counted](#what-the-judge-marks) is another.
+- `trigger_condition`, `open_question` and `origin_evidence` come after `origin`, when the judge gave them.
+- `comment_ref` comes last, in a run that wrote the finding.
+- An `evidence` entry may have no `note`.
+
+A finding the judge could not judge has the keys of the reviewer, then `judge_error` and `action`:
+
+```json
+{
+  "file": "src/a.ts",
+  "start_line": 2,
+  "end_line": 4,
+  "category": "bug",
+  "title": "Division by zero is not handled",
+  "body": "...",
+  "fix": "...",
+  "evidence": [],
+  "judge_error": "time_budget: the judge time budget was used up before this finding",
+  "action": "stored"
+}
+```
+
+One entry of `usage`:
+
+```json
+{
+  "role": "reviewer",
+  "provider": "anthropic",
+  "model": "<model-id>",
+  "input_tokens": 184220,
+  "output_tokens": 3150,
+  "cache_read_tokens": 150000,
+  "calls": 12
+}
+```
+
+`cache_read_tokens` and `cache_write_tokens` are there only when the provider reports them. `role` is `reviewer` or `judge`.
 
 ### Limits that end a review early
 
-A limit that ends the reviewer early and a limit that ends the judge stage are reported on stderr as separate lines, each with its reason, also with `--json`.
+A limit that ends the reviewer early and a limit that ends the judge stage are reported on stderr as separate lines, each with its reason, also with `--json`:
+
+```text
+kerpeten review: partial review (time_budget)
+kerpeten review: partial judge stage (time_budget)
+```
+
+The text output has the same before the `findings:` line:
+
+```text
+review: PARTIAL (time_budget)
+judge: PARTIAL (time_budget)
+```
+
+| Reason | Line | What happened |
+| --- | --- | --- |
+| `tool_call_budget` | `review:` | The reviewer used up [`limits.max_tool_calls`](/docs/configuration/#limits) |
+| `time_budget` | `review:`, `judge:` | The time was up: `max_duration_minutes` for the reviewer, `max_judge_duration_minutes` for the judge stage |
+| `model_error` | `review:` | A model call of the reviewer failed. The reviewer was then asked for its answer with what it had |
+
+- The reviewer keeps the findings it gave. The judge stage is partial only when its time left a finding unjudged; that finding gets a `judge_error`.
+- A judge call that reaches `max_judge_tool_calls` is asked for its answer with what it has. That does not make the stage partial.
+- When the reviewer gives no answer at all, there is no result: the command ends with exit code 1 and `kerpeten review: the reviewer gave no result (<reason>): <error>`.
 
 ### A diff that is too long
 
