@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: "Install Kerpeten, set it up in a repository, run the first review and write its comments to a GitHub pull request."
+description: "Install Kerpeten, set it up in a repository, run the first review and write its comments to a pull request or merge request."
 ---
 
 Kerpeten reviews a code change with two models. The reviewer model reports defects. The judge model checks each finding against the code.
@@ -42,14 +42,15 @@ Kerpeten reviews a code change with two models. The reviewer model reports defec
 
    `--dry-run` prints the findings and writes nothing.
 
-5. To write the findings to a GitHub pull request as comments, check it out and name it:
+5. To write the findings to a GitHub pull request or a GitLab merge request as comments, check it out and name it:
 
    ```sh
-   gh pr checkout 12
+   gh pr checkout 12      # on GitHub
+   glab mr checkout 12    # on GitLab
    kerpeten review --mr 12
    ```
 
-   The comments come from the account `gh` is signed in with. [Reviewing](/docs/reviewing/#writing-the-comments-to-a-pull-request) says what is written.
+   The comments come from the account `gh` or `glab` is signed in with. [Reviewing](/docs/reviewing/#writing-the-comments-to-a-pull-request) says what is written.
 
 ## What you get
 
@@ -72,7 +73,7 @@ The reviewer wrote the finding and the `fix`. The judge gave the `verdict`. The 
 | --- | --- |
 | None | The commits of your branch that are not on the default branch of `origin` |
 | `--base <branch or commit>` | The same, from another base |
-| `--mr <n>` | GitHub pull request `n` or GitLab merge request `n` of the project the `origin` remote names, with its title and description. Kerpeten reads it through the GitHub CLI (`gh`) or the GitLab CLI (`glab`). Without `--dry-run` it writes its comments to the GitHub pull request |
+| `--mr <n>` | GitHub pull request `n` or GitLab merge request `n` of the project the `origin` remote names, with its title and description. Kerpeten reads it through the GitHub CLI (`gh`) or the GitLab CLI (`glab`). Without `--dry-run` it writes its comments to the pull request or merge request |
 
 [Reviewing](/docs/reviewing/#what-is-reviewed) has the details.
 
@@ -95,7 +96,7 @@ A model of `anthropic`, `openai` or `openrouter` can also send its requests to [
 4. **Judge.** Each finding goes to the judge model in its own call. The judge checks it against the code and labels it `verified`, `unverified` or `refuted`.
 5. **Scorer.** The labels become a score from 0 to 100. The score decides what happens to the finding: a comment on its line, a line in the summary, or nothing.
 6. **Comment plan.** For a pull request or merge request, Kerpeten decides which findings become comments on lines of the diff, which go to the one summary comment and which are already written.
-7. **Comments.** Without `--dry-run`, Kerpeten writes the plan to the GitHub pull request: the line comments as one review, then the summary comment. With `--dry-run` it only shows the plan.
+7. **Comments.** Without `--dry-run`, Kerpeten writes the plan to the pull request or merge request: the line comments together, then the summary comment. With `--dry-run` it only shows the plan.
 
 ## Commands
 
@@ -103,7 +104,7 @@ A model of `anthropic`, `openai` or `openrouter` can also send its requests to [
 | --- | --- |
 | `kerpeten init` | Asks for the models and the comment language, writes `.kerpeten.yml` and checks the setup |
 | `kerpeten review --dry-run [--base <rev>] [--mr <n>] [--context-file <path>] [--extra-context <path or ->] [--json]` | Reviews the change and prints the findings. Writes nothing |
-| `kerpeten review --mr <n> [--context-file <path>] [--extra-context <path or ->] [--json]` | Reviews GitHub pull request `n`, writes its comments to the pull request and prints the findings |
+| `kerpeten review --mr <n> [--context-file <path>] [--extra-context <path or ->] [--json]` | Reviews pull request or merge request `n`, writes its comments to it and prints the findings |
 | `kerpeten auth login \| logout \| status [--models]` | Signs in with ChatGPT for models with `provider: chatgpt` |
 | `kerpeten self-check` | Checks the build without the network |
 | `kerpeten capabilities` | Lists what the build can reach (git, the file system, other processes) with the permission each one needs, the permission groups, and the harnesses with the permissions they list |

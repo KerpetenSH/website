@@ -122,7 +122,7 @@ platform: gitlab
 - Any other host needs the key, for example a GitLab of your own or GitHub Enterprise.
 - The key decides the kind of platform only. The host and the project always come from `origin`; see [Which platform](/docs/reviewing/#which-platform).
 - A review without `--mr` does not need the key.
-- Kerpeten [writes comments](/docs/reviewing/#writing-the-comments-to-a-pull-request) on GitHub only for now: with `platform: github`, or an `origin` on `github.com`.
+- Kerpeten [writes comments](/docs/reviewing/#writing-the-comments-to-a-pull-request) on both platforms: to a GitHub pull request and to a [GitLab merge request](/docs/reviewing/#on-gitlab).
 
 ## Comment language
 

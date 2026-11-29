@@ -1,6 +1,6 @@
 ---
 title: Reviewing
-description: "How to review a branch, a pull request or a merge request, write the comments to a GitHub pull request, and read the result."
+description: "How to review a branch, a pull request or a merge request, write the comments to the pull request or merge request, and read the result."
 ---
 
 `kerpeten review --dry-run` reviews the change between a base and your last commit and prints the findings.
@@ -10,7 +10,7 @@ cd /path/to/your-repository
 kerpeten review --dry-run
 ```
 
-`kerpeten review --mr <n>` reviews a GitHub pull request and [writes its comments to it](#writing-the-comments-to-a-pull-request):
+`kerpeten review --mr <n>` reviews a GitHub pull request or a GitLab merge request and [writes its comments to it](#writing-the-comments-to-a-pull-request):
 
 ```sh
 kerpeten review --mr 12
@@ -63,7 +63,7 @@ kerpeten review --dry-run --mr 12
 
 `--mr <n>` reviews pull request or merge request `n` of the project the `origin` remote names. On GitLab, `n` is the number inside the project, the one in `!12`.
 
-With `--dry-run` the review writes nothing. Without it, on GitHub, it [writes its comments to the pull request](#writing-the-comments-to-a-pull-request).
+With `--dry-run` the review writes nothing. Without it, it [writes its comments to the pull request or merge request](#writing-the-comments-to-a-pull-request).
 
 What `--mr` changes:
 
@@ -200,7 +200,7 @@ Exit code 1: the platform failed at a read.
 A review with `--mr` makes a comment plan: what happens to each finding, and the exact text of each comment.
 
 - With `--dry-run` the plan is only shown.
-- Without it, on GitHub, the plan is [written to the pull request](#writing-the-comments-to-a-pull-request).
+- Without it, the plan is [written to the pull request or merge request](#writing-the-comments-to-a-pull-request).
 
 The text output has one line for the plan after the `findings:` line:
 
@@ -657,7 +657,7 @@ findings: 4
 | `rationale` | Judge | Why the judge decided so. It also says when the `fix` note is wrong; the note does not change the verdict or the score |
 | `score` | Scorer | 0-100, from the judge's labels |
 | `action` | Scorer | What happens to the finding: `inline` for a comment on its lines, `summary` for the summary comment, `stored` for the run record only |
-| `comment_ref` | GitHub | The [comment that holds the finding](#the-written-comments-in-the-output), in a run that wrote it |
+| `comment_ref` | Platform | The [comment that holds the finding](#the-written-comments-in-the-output), in a run that wrote it |
 
 About the action:
 
