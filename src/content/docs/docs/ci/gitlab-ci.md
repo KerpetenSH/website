@@ -29,7 +29,7 @@ This job needs no token and no `glab`. It names the change with `--base`, so it 
 ## Before the first run
 
 1. Run `kerpeten init` in the repository on your machine and commit the `.kerpeten.yml` it writes. [Getting started](/docs/) shows how.
-2. Add the key of your provider as a variable of the project: **Settings → CI/CD → Variables**, with the key `ANTHROPIC_API_KEY` and **Masked** ticked. For another provider use its name: `OPENAI_API_KEY` or `OPENROUTER_API_KEY`.
+2. Add the key of your provider as a variable of the project: **Settings → CI/CD → Variables**, with the key `ANTHROPIC_API_KEY`, **Masked** ticked and **Protect variable** not ticked. A protected variable is only given to pipelines of protected branches, and the branch of a merge request is not one. For another provider use its name: `OPENAI_API_KEY` or `OPENROUTER_API_KEY`.
 
 ## What each part is for
 
@@ -103,6 +103,7 @@ Take the job of [With the title and the description](#with-the-title-and-the-des
 ```
 
 - The token in `GITLAB_TOKEN` now needs the scope `api`; `read_api` only reads. `CI_JOB_TOKEN` is not enough.
+- Add `GITLAB_TOKEN` like the key: masked, and not protected. With a protected token the job cannot read the merge request and stops with `merge request <n> was not found`.
 - A project access token is the tidy choice: the comments come from a bot user named after the token, not from a person.
 - A run after a push reviews [only the new commits](/docs/reviewing/#a-later-run).
 - The job ends with exit code 1 when a comment could not be written. The log says which one and why.
