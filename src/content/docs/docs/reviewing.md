@@ -392,6 +392,17 @@ scope: incremental, since last reviewed commit 69435fefd9f2
 | A later run, nothing new | Nothing. No model is called, nothing is written, exit code 0 |
 | Any run with `--full` | The whole pull request again |
 
+The `scope:` line after the `review:` line says which one it was:
+
+| Run | `scope:` line |
+| --- | --- |
+| The first run, or a run with `--full` | `scope: full` |
+| A later run, after new commits | `scope: incremental, since last reviewed commit 69435fefd9f2` |
+| A later run, nothing new | `scope: nothing new since last reviewed commit a81c03e4d7b5; --full reviews the whole pull request again` |
+| A later run that has to review everything | `scope: full, fallback: ...`, see [below](#when-a-later-run-reviews-everything) |
+
+On GitLab the "nothing new" line ends with `the whole merge request again`.
+
 - **Where the last reviewed commit lives.** In the hidden [marker](#the-summary-comment) of the summary comment, and nowhere else. Delete your summary comment and the next run reviews the whole pull request.
 - **Only your own summary counts.** A summary comment of another account is ignored, whatever its marker says. So nobody else's comment can make your review skip commits.
 - **In GitHub Actions, "your own" is `github-actions[bot]`.** The workflow's own token cannot read its account, so Kerpeten takes the name that token writes under. A job that uses the token of another app reviews the whole pull request each time.
@@ -687,6 +698,7 @@ The reviewer reads at most 400,000 characters of the diff. A longer diff is cut 
 review: DIFF CUT at 400000 characters, the reviewer's input limit; the rest of the diff was not read
 ```
 
-- stderr has the same line, and `--json` has `"diff_cut_at": 400000`.
+- stderr has a line of its own, also with `--json`: `kerpeten review: diff cut at 400000 characters, the reviewer's input limit`.
+- `--json` has `"diff_cut_at": 400000`.
 - The summary comment says that the diff was too long to be read whole, so findings may be missing.
 - The run is not whole, so the [last reviewed commit](#a-later-run) does not move, and the next run reads the same range again.
