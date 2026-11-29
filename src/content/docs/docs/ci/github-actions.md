@@ -27,12 +27,13 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ripgrep
       - run: npm install -g kerpeten
       - name: Review
+        continue-on-error: true
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: |
           code=0
-          kerpeten review --mr ${{ github.event.pull_request.number }} > review.txt || code=$?
+          kerpeten review > review.txt || code=$?
           cat review.txt
           { echo '```text'; cat review.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
@@ -49,12 +50,14 @@ jobs:
 | --- | --- |
 | `permissions` | The job reads the code, and reads and writes the pull request with its comments. |
 | `if: ...head.repo.full_name == github.repository` | Skips pull requests from forks. GitHub gives them no secrets, so the review could not run. |
-| `ref: ...pull_request.head.sha` | Checks out the last commit of the pull request. Without it GitHub checks out a merge commit, and `--mr` stops because `HEAD` is another commit. |
+| `ref: ...pull_request.head.sha` | Checks out the last commit of the pull request. Without it GitHub checks out a merge commit, and the review stops because `HEAD` is another commit. |
 | `fetch-depth: 0` | Fetches the whole history. The review needs the base commit, which a shallow clone does not have. |
 | `ripgrep` | The models search the code with it. |
+| `kerpeten review` | In a job for a `pull_request` or `pull_request_target` event, Kerpeten takes the number of the pull request from the event. `--mr <n>` names another one. Before 0.5.0, write `--mr ${{ github.event.pull_request.number }}`. |
 | `GH_TOKEN` | Kerpeten reads and writes the pull request with `gh`, which is on the runner already and takes its sign-in from this variable. |
 | `> review.txt` | The findings go to standard output. An error goes to standard error, so it shows in the log. |
 | `code=0`, `\|\| code=$?`, `exit "$code"` | The review ends with exit code 1 when a comment could not be written, after it printed the findings. These lines show the findings first and then fail the step. |
+| `continue-on-error: true` | A failed review shows as a failed step with a warning on the run, and the job still passes, so it never blocks a merge. The reason is in the log. Remove it to make the job fail. |
 
 ## Write the comments to the pull request
 
@@ -63,7 +66,7 @@ Two lines of the workflow make the review write:
 | In the workflow | Why |
 | --- | --- |
 | `pull-requests: write` | Lets the token of the workflow comment on the pull request |
-| `kerpeten review --mr` without `--dry-run` | The review writes its comments |
+| `kerpeten review` without `--dry-run` | The review writes its comments |
 
 What the pull request gets:
 
@@ -131,7 +134,7 @@ To review without writing a comment, change two lines of the workflow:
 | In the workflow | Change it to |
 | --- | --- |
 | `pull-requests: write` | `pull-requests: read` |
-| `kerpeten review --mr` | `kerpeten review --dry-run --mr` |
+| `kerpeten review` | `kerpeten review --dry-run` |
 
 The output then shows the [comment plan](/docs/reviewing/#the-comment-plan): the comments the review would write.
 
@@ -159,7 +162,7 @@ The output then shows the [comment plan](/docs/reviewing/#the-comment-plan): the
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GH_TOKEN: ${{ github.token }}
-        run: kerpeten review --mr ${{ github.event.pull_request.number }} --json > review.json
+        run: kerpeten review --json > review.json
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
