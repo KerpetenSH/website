@@ -259,6 +259,8 @@ The comment has the priority and the category, the title, the problem, the fix u
 | --- | --- |
 | 🔴 P0 · 🟠 P1 · 🟡 P2 · ⚪ P3 | 🐛 Bug · 🔒 Security · 🔀 Concurrency · ⚠️ Error handling · 📜 Contract · ⚡ Performance · 📏 Convention |
 
+A finding the judge could not judge has no priority, so its text has no priority badge. Such a finding is not written as a comment; the summary only counts it.
+
 The last line is a marker, an HTML comment that the platform does not show:
 
 | Part | What it is |
@@ -271,10 +273,10 @@ The last line is a marker, an HTML comment that the platform does not show:
 
 A pull request or merge request has one summary comment. It:
 
-- names the commit that was reviewed and the number of line comments of the run,
+- names the commit that was reviewed and the number of line comments of the run, and how many findings already had a line comment when there are any,
 - lists the findings of the summary, the highest score first, each with its priority in its heading, its place and category below it and a rule before the next one,
 - shows the open question of a finding that is not verified, marked with ❓,
-- says so when the review ended early,
+- says so when the run was not whole, in a note that starts with ⚠️: the review ended early, the diff was too long to read whole, a comment could not be written, or the judge could not check a finding,
 - has one sentence that says so when the review has nothing to report,
 - ends with a marker of its own, `<!-- kerpeten:summary v1 head=<commit> -->`.
 
@@ -293,7 +295,9 @@ A pull request or merge request has one summary comment. It:
 | A whole comment | 60,000 characters |
 | The title | 300 characters. A longer one is cut and ends with `…` |
 | The fix | 10,000 characters. A longer one is cut and ends with a note that says so |
-| The body | Cut when it does not fit, with a note that says so |
+| The body of a line comment | Cut when it does not fit in the whole comment, with a note that says so |
+| The body of a finding in the summary | 10,000 characters. A longer one is cut and ends with a note that says so |
+| The open question | 1,000 characters, with its label. A longer one is cut and ends with a note that says so |
 | The summary | When it would be too long, it lists the findings that fit and says how many it does not show |
 
 ### Text that cannot break a comment
@@ -526,7 +530,7 @@ A failed comment gives one line on stderr that says which comment was not writte
 
 For a token that may not write, the line is `kerpeten review: summary comment: not written: GitHub does not let the account gh is signed in to github.com with do this (HTTP 403): Resource not accessible by personal access token`.
 
-The summary comment then counts the findings without a comment: `Findings whose comment may be missing here, because writing it failed: 2. The output of the review run lists them.` It never says that the review found nothing while such a finding exists.
+The summary comment then counts the findings without a comment: `⚠️ Findings whose comment may be missing here, because writing it failed: 2. The output of the review run lists them.` It never says that the review found nothing while such a finding exists.
 
 #### Written or not
 
@@ -575,7 +579,7 @@ What to do:
 Not among these cases:
 
 - With `--dry-run`, a review whose judge judged nothing prints the findings with their `judge_error`, has a plan that stores them all and ends with exit code 0.
-- When the judge judged some findings and not others, the judged ones are written as always. The summary comment counts the others: `Findings that could not be checked, so they are not written here: 2. The output of the review run lists them.`
+- When the judge judged some findings and not others, the judged ones are written as always. The summary comment counts the others: `⚠️ Findings that could not be checked, so they are not written here: 2. The output of the review run lists them.`
 
 Kerpeten sees a new commit because it reads the pull request once more, right before the first write.
 
