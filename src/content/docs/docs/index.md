@@ -73,7 +73,7 @@ The reviewer wrote the finding and the `fix`. The judge marked the facts, from `
 | --- | --- |
 | None | The commits of your branch that are not on the default branch of `origin` |
 | `--base <branch or commit>` | The same, from another base |
-| `--mr <n>` | GitHub pull request `n` or GitLab merge request `n` of the project the `origin` remote names, with its title and description. Kerpeten reads it through the GitHub CLI (`gh`) or the GitLab CLI (`glab`). Without `--dry-run` it writes its comments to the pull request or merge request |
+| `--mr <n>` | GitHub pull request `n` or GitLab merge request `n` of the project the `origin` remote names, with its title and description. Kerpeten reads it through the GitHub CLI (`gh`) or the GitLab CLI (`glab`). Without `--dry-run` it writes its comments to the pull request or merge request. In a CI job for a pull request or merge request it can be left out: Kerpeten takes the number from the job |
 
 [Reviewing](/docs/reviewing/#what-is-reviewed) has the details.
 

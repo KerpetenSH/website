@@ -186,6 +186,7 @@ Exit code 2: you can put it right, and the error says how.
 | `HEAD` is not the last commit of the pull request or merge request | Run `gh pr checkout <n>` or `glab mr checkout <n>`, or push your commits |
 | The base commit is not in the repository | Run `git fetch origin` |
 | `--mr` is not a whole number of 1 or more, or `--base` is given too | Fix the command line |
+| In a CI job for a pull request or merge request, the number cannot be read: `GITHUB_EVENT_PATH` is missing or holds no `pull_request.number`, or `CI_MERGE_REQUEST_IID` is not a number | Give `--mr <n>` |
 | `--mr` without `--dry-run` in a GitLab repository, and your account has draft comments on the merge request | [Publish or delete your drafts](#on-gitlab), or run with another account |
 
 Exit code 1: the platform failed at a read.
@@ -374,7 +375,8 @@ The other forms of the command:
 | --- | --- |
 | `kerpeten review --dry-run --mr 12` | Writes nothing and shows the comments it would write |
 | `kerpeten review --mr 12` in a GitLab repository | Writes to merge request 12. [On GitLab](#on-gitlab) says what differs |
-| `kerpeten review` without `--mr` | There is no pull request to write to. The review stops with exit code 2 and says to give `--mr <n>` or `--dry-run` |
+| `kerpeten review` in a CI job for a pull request or merge request | Takes the number from the job: from the event of a GitHub Actions `pull_request` or `pull_request_target` job, or from `CI_MERGE_REQUEST_IID` in GitLab CI. The `merge request:` line ends with `number from GITHUB_EVENT_PATH` or `number from CI_MERGE_REQUEST_IID` |
+| `kerpeten review` without `--mr`, anywhere else | There is no pull request to write to. The review stops with exit code 2 and says to give `--mr <n>` or `--dry-run` |
 
 ### On GitLab
 

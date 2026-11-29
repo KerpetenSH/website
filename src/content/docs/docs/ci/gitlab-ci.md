@@ -44,18 +44,21 @@ This job needs no token and no `glab`. It names the change with `--base`, so it 
 
 ## With the title and the description
 
-With `--mr` Kerpeten reads the merge request itself, through `glab`. The reviewer then gets the title and the description, and the output has the [comment plan](/docs/reviewing/#the-comment-plan): the comments the review would write. With `--dry-run`, as here, it writes none of them, so a token that only reads is enough.
+In a merge request pipeline Kerpeten takes the number of the merge request from `CI_MERGE_REQUEST_IID` and reads the merge request itself, through `glab`. `--mr <n>` names another one; before 0.5.0, write `--mr "$CI_MERGE_REQUEST_IID"`. The reviewer then gets the title and the description, and the output has the [comment plan](/docs/reviewing/#the-comment-plan): the comments the review would write. With `--dry-run`, as here, it writes none of them, so a token that only reads is enough.
 
 The job needs two more things:
 
 - `glab` in the image. The example installs its Debian package.
 - A token that can read the merge request, as a masked variable named `GITLAB_TOKEN`. A project access token with the scope `read_api` is enough.
 
+`allow_failure: true` lets a failed review show as a warning on the pipeline without blocking the merge request. The reason is in the log. Remove it to make the pipeline fail.
+
 ```yaml
 kerpeten:
   image: node:24-bookworm
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID
+  allow_failure: true
   variables:
     GIT_DEPTH: 0
     GLAB_VERSION: "1.132.0"
@@ -65,7 +68,7 @@ kerpeten:
     - dpkg -i glab.deb && rm glab.deb
     - npm install -g kerpeten
   script:
-    - kerpeten review --dry-run --mr "$CI_MERGE_REQUEST_IID" > review.txt
+    - kerpeten review --dry-run > review.txt
     - cat review.txt
   artifacts:
     when: always
@@ -81,7 +84,7 @@ On gitlab.com `glab` takes the token from `GITLAB_TOKEN`. On your own GitLab hos
 
 ## Merged results pipelines
 
-A project with merged results pipelines checks out a merge commit, and `HEAD` is then another commit than the last one of the merge request. `--mr` stops there.
+A project with merged results pipelines checks out a merge commit, and `HEAD` is then another commit than the last one of the merge request. The review of the merge request stops there.
 
 Use `--base` with the last commit of the target branch, which GitLab gives in such a pipeline:
 
@@ -96,7 +99,7 @@ Take the job of [With the title and the description](#with-the-title-and-the-des
 
 ```yaml
   script:
-    - kerpeten review --mr "$CI_MERGE_REQUEST_IID"
+    - kerpeten review
 ```
 
 - The token in `GITLAB_TOKEN` now needs the scope `api`; `read_api` only reads. `CI_JOB_TOKEN` is not enough.
