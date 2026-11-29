@@ -132,7 +132,7 @@ platform: gitlab
 comment_language: tr
 ```
 
-The fixed texts of a comment, such as the heading of the summary, are Turkish for `tr`, with or without a region, and English for every other language.
+The fixed texts of a comment, such as the heading of the summary and the word `Fix`, are English for every language.
 
 ## Skipped files
 

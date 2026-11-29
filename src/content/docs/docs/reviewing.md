@@ -235,17 +235,31 @@ When more findings qualify for a line comment than the limit allows:
 ### A line comment
 
 ```text
-**Division by zero is not handled** · bug · P1
+🟠 **P1** · 🐛 Bug
+
+**Division by zero is not handled**
 
 `div(a, b)` returns Infinity when b is 0.
 
-**Fix:** Check b before dividing.
+---
 
-👎 If you do not want this finding again, react with 👎; you can reply with the reason.
+**🔧 Fix**
+
+Check b before dividing.
+
+---
+
+<sub>👎 If you do not want this finding again, react with 👎; you can reply with the reason.</sub>
 <!-- kerpeten:finding v1 head=69435fefd9f2c0a4b4f4f6d0e3c1a2b3c4d5e6f7 file=c3JjL2EudHM lines=2-4 -->
 ```
 
-The comment has the title with the category and the priority, the body, the fix, and a note that asks for a thumbs-down reaction on findings you do not want again. The title, the body and the fix are the reviewer's text, in the [comment language](/docs/configuration/#comment-language).
+The comment has the priority and the category, the title, the problem, the fix under a rule of its own, and a small note that asks for a thumbs-down reaction on findings you do not want again. The title, the problem and the fix are the reviewer's text, in the [comment language](/docs/configuration/#comment-language).
+
+| Priority | Category |
+| --- | --- |
+| 🔴 P0 · 🟠 P1 · 🟡 P2 · ⚪ P3 | 🐛 Bug · 🔒 Security · 🔀 Concurrency · ⚠️ Error handling · 📜 Contract · ⚡ Performance · 📏 Convention |
+
+A finding the judge could not judge has no priority, so its text has no priority badge. Such a finding is not written as a comment; the summary only counts it.
 
 The last line is a marker, an HTML comment that the platform does not show:
 
@@ -259,9 +273,10 @@ The last line is a marker, an HTML comment that the platform does not show:
 
 A pull request or merge request has one summary comment. It:
 
-- names the commit that was reviewed and the number of line comments of the run,
-- lists the findings of the summary, the highest score first,
-- says so when the review ended early,
+- names the commit that was reviewed and the number of line comments of the run, and how many findings already had a line comment when there are any,
+- lists the findings of the summary, the highest score first, each with its priority in its heading, its place and category below it and a rule before the next one,
+- shows the open question of a finding that is not verified, marked with ❓,
+- says so when the run was not whole, in a note that starts with ⚠️: the review ended early, the diff was too long to read whole, a comment could not be written, or the judge could not check a finding,
 - has one sentence that says so when the review has nothing to report,
 - ends with a marker of its own, `<!-- kerpeten:summary v1 head=<commit> -->`.
 
@@ -280,7 +295,9 @@ A pull request or merge request has one summary comment. It:
 | A whole comment | 60,000 characters |
 | The title | 300 characters. A longer one is cut and ends with `…` |
 | The fix | 10,000 characters. A longer one is cut and ends with a note that says so |
-| The body | Cut when it does not fit, with a note that says so |
+| The body of a line comment | Cut when it does not fit in the whole comment, with a note that says so |
+| The body of a finding in the summary | 10,000 characters. A longer one is cut and ends with a note that says so |
+| The open question | 1,000 characters, with its label. A longer one is cut and ends with a note that says so |
 | The summary | When it would be too long, it lists the findings that fit and says how many it does not show |
 
 ### Text that cannot break a comment
@@ -318,7 +335,7 @@ The last row matters on GitLab. There a line such as `/close` in a comment is a 
 {
   "comment_plan": {
     "line_comments": [
-      { "file": "src/a.ts", "start_line": 2, "end_line": 4, "body": "**Division by zero is not handled** · bug · P1\n\n..." }
+      { "file": "src/a.ts", "start_line": 2, "end_line": 4, "body": "🟠 **P1** · 🐛 Bug\n\n**Division by zero is not handled**\n\n..." }
     ],
     "summary": { "body": "## Kerpeten review\n\n..." }
   }
@@ -476,7 +493,7 @@ Two more kinds exist:
         "file": "src/a.ts",
         "start_line": 2,
         "end_line": 4,
-        "body": "**Division by zero is not handled** · bug · P1\n\n...",
+        "body": "🟠 **P1** · 🐛 Bug\n\n**Division by zero is not handled**\n\n...",
         "comment_ref": "github:review_comment/2284731095"
       }
     ],
@@ -513,7 +530,7 @@ A failed comment gives one line on stderr that says which comment was not writte
 
 For a token that may not write, the line is `kerpeten review: summary comment: not written: GitHub does not let the account gh is signed in to github.com with do this (HTTP 403): Resource not accessible by personal access token`.
 
-The summary comment then counts the findings without a comment: `Findings whose comment may be missing here, because writing it failed: 2. The output of the review run lists them.` It never says that the review found nothing while such a finding exists.
+The summary comment then counts the findings without a comment: `⚠️ Findings whose comment may be missing here, because writing it failed: 2. The output of the review run lists them.` It never says that the review found nothing while such a finding exists.
 
 #### Written or not
 
@@ -562,7 +579,7 @@ What to do:
 Not among these cases:
 
 - With `--dry-run`, a review whose judge judged nothing prints the findings with their `judge_error`, has a plan that stores them all and ends with exit code 0.
-- When the judge judged some findings and not others, the judged ones are written as always. The summary comment counts the others: `Findings that could not be checked, so they are not written here: 2. The output of the review run lists them.`
+- When the judge judged some findings and not others, the judged ones are written as always. The summary comment counts the others: `⚠️ Findings that could not be checked, so they are not written here: 2. The output of the review run lists them.`
 
 Kerpeten sees a new commit because it reads the pull request once more, right before the first write.
 
