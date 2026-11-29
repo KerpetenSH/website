@@ -28,8 +28,8 @@ models:
 | [`ignore`](#skipped-files) | More changed files to leave out of the diff | Only the built-in rules apply |
 | [`include`](#skipped-files) | Changed files that are always reviewed | None |
 | [`limits`](#limits) | Tool calls, time and line comments | No tool call limit, 60 minutes, 10 line comments |
-| [`scoring`](#scoring) | The points each label of the judge gives a finding | See [Scoring](#scoring) |
-| [`thresholds`](#thresholds) | The scores for the actions `inline` and `summary` | 60 and 20 |
+| [`scoring`](#scoring) | The points behind the score of a finding | See [Scoring](#scoring) |
+| [`thresholds`](#thresholds) | The scores for the actions `inline` and `summary` | 60 and 30 |
 
 ## Requirements
 
@@ -217,43 +217,55 @@ kerpeten review: git log did not finish within 120 s and was stopped
 
 ## Scoring
 
-The judge gives every finding four labels. `scoring` sets the points of each label, and the score of a finding comes from them:
+The judge [marks facts](/docs/reviewing/#what-the-judge-marks) about each finding. Kerpeten turns them into a score with fixed rules:
 
 ```text
-score = (priority + nature + fix_effort) × verdict
+score = impact points − trigger penalty − hard fix penalty
 ```
 
-The score is rounded to two decimals and is at most 100. A finding the judge `refuted` always scores 0 and is only stored.
+then halved for a finding that is not verified.
 
 ```yaml
 scoring:
-  priority:
-    P0: 60            # 60 when left out
-    P1: 35            # 35 when left out
-    P2: 10            # 10 when left out
-  nature:
-    critical: 25      # 25 when left out
-    edge_case: 5      # 5 when left out
-  fix_effort:
-    easy: 10          # 10 when left out
-    hard: 0           # 0 when left out
-  verdict:
-    verified: 1       # 1 when left out
-    unverified: 0.5   # 0.5 when left out
+  impact:
+    security_vuln: 100       # 100 when left out
+    data_loss: 100           # 100 when left out
+    broken_core: 90          # 90 when left out
+    broken: 75               # 75 when left out
+    security_hardening: 45   # 45 when left out
+    degraded: 45             # 45 when left out
+    cosmetic: 15             # 15 when left out
+  trigger_penalty:
+    unusual: 20              # 20 when left out
+    unknown: 5               # 5 when left out
+  hard_fix_penalty: 10       # 10 when left out
+  convention: 45             # 45 when left out
+  unverified_multiplier: 0.5 # 0.5 when left out
 ```
 
-| Label | Values | Range of the points |
+- **Impact** gives the starting points.
+- **Trigger** takes points off: 20 for an `unusual` trigger, 5 for an `unknown` one.
+- **A hard fix** takes 10 off, except for `security_vuln`, `data_loss` and `broken_core`: a defect that is hard to fix is not less important.
+- **Convention:** a verified finding that breaks a written project rule starts from at least 45.
+- **Not verified:** the score is multiplied by 0.5 and rounded to a whole number. A `trigger: unknown` counts as not verified too, because the callers were not readable. A `cosmetic` finding that is not verified scores 0.
+- **Refuted:** a `refuted` finding scores 0.
+- The score is never below 0 or above 100. A verified score keeps up to two decimals.
+- Every value is optional; a value left out keeps its default. No other key is allowed in the block.
+
+| Values | Range |
+| --- | --- |
+| `impact`, `trigger_penalty`, `hard_fix_penalty`, `convention` | 0-100, with at most two decimals |
+| `unverified_multiplier` | 0-1 |
+
+Three examples with the defaults:
+
+| Finding | Score | Action |
 | --- | --- | --- |
-| `priority` | `P0`, `P1`, `P2` | 0-100 |
-| `nature` | `critical`, `edge_case` | 0-100 |
-| `fix_effort` | `easy`, `hard` | 0-100 |
-| `verdict` | `verified`, `unverified` | 0-1, a multiplier |
+| Verified, `broken`, `normal` trigger, easy fix | 75 | Line comment |
+| Verified, `broken`, `unusual` trigger, hard fix | 75 − 20 − 10 = 45 | Summary |
+| Unverified, `data_loss`, `normal` trigger | 100 × 0.5 = 50 | Summary, with its open question |
 
-- Every value is optional. A value left out keeps its default, so you can set only the ones you change.
-- Points take at most two decimals.
-- No other key is allowed in the block.
-
-With the defaults, a verified `P0` `critical` finding that is `easy` to fix scores 60 + 25 + 10 = 95 and becomes a line comment. The same finding `unverified` scores 47.5 and goes to the summary.
+> **Upgrading from 0.3.0:** the old keys `scoring.priority`, `scoring.nature`, `scoring.fix_effort` and `scoring.verdict` stop the review with an error that names the new keys. The default of `thresholds.summary` moved from 20 to 30.
 
 ## Thresholds
 
@@ -262,7 +274,7 @@ The `thresholds` set the scores for the actions `inline` and `summary` (see [the
 ```yaml
 thresholds:
   inline: 60     # 60 when left out
-  summary: 20    # 20 when left out
+  summary: 30    # 30 when left out
 ```
 
 | Score | What happens to the finding |
@@ -271,4 +283,10 @@ thresholds:
 | `summary` or more | It goes into the summary comment |
 | Lower | It is only stored |
 
-`summary` must not be above `inline`.
+Both are 0-100, with at most two decimals. `summary` must not be above `inline`.
+
+Three rules come before the thresholds:
+
+- A finding that is not verified never gets a line comment. When its impact is `broken` or heavier and the judge named an open question, it goes to the summary, which shows the question. Every other one is only stored.
+- A defect that was there before the change (`origin: pre_existing`), or whose origin is not known, goes to the summary at most: a score for a line comment takes it to the summary instead, never out of it.
+- A `refuted` finding is only stored.

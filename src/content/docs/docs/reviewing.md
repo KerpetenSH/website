@@ -606,7 +606,7 @@ A change that breaks a rule in your `AGENTS.md` or `CLAUDE.md` is a finding with
 
 ```text
 - src/flows/partialRefund.ts:6-6 [convention] The id of the partial refund flow is not in snake_case.
-  verdict verified, priority P2, nature critical, fix_effort easy, score 45, action summary
+  verdict verified, impact cosmetic, trigger n/a, fix_effort n/a, origin introduced, priority P2, score 45, action summary
   The `id` of the new flow is `partialRefund`; the project rule says that flow ids are written in snake_case.
   fix Change the `id` to `partial_refund`.
   rationale `AGENTS.md` says that the ids of the flows under `src/flows/` are in snake_case; the `id` of the new flow is `partialRefund`, which is camelCase.
@@ -630,15 +630,50 @@ When no finding is left, because the reviewer reported none or the filter droppe
 
 The judge has its own [limits](/docs/configuration/#limits) beside the reviewer's.
 
+### What the judge marks
+
+The judge marks facts about each finding. It never gives a priority or a score: Kerpeten works those out from the facts with [fixed rules](/docs/configuration/#scoring), so the same facts always give the same result.
+
+| Label | The question | Values |
+| --- | --- | --- |
+| `impact` | What goes wrong? | `security_vuln`, `data_loss`, `broken_core`, `broken`, `security_hardening`, `degraded`, `cosmetic` |
+| `trigger` | When does it happen? | `normal`, `unusual`, `unknown` (`n/a` for `cosmetic`) |
+| `fix_effort` | How big is the fix? | `easy`, `hard` (`n/a` for `cosmetic`) |
+| `verdict` | What does the code show? | `verified`, `unverified`, `refuted` |
+| `origin` | Did this change bring it? | `introduced`, `pre_existing`, `unknown` |
+
+Three short sentences keep a label honest:
+
+| Sentence | With |
+| --- | --- |
+| `trigger_condition` | `trigger: unusual`: the narrow condition it needs |
+| `open_question` | `verdict: unverified`: the one question that would settle it |
+| `origin_evidence` | `origin: pre_existing`: what shows the defect was there before |
+
+A `verified` with `trigger: unknown` counts as `unverified`: the callers were not readable, so nothing is verified. The output then shows the verdict that counted and says why, and `--json` adds the judge's own word as `judge_verdict`:
+
+```text
+verdict unverified (the judge said verified, but the trigger is unknown), impact broken, ...
+```
+
+The priority follows from the impact and the trigger:
+
+| Priority | Impact and trigger |
+| --- | --- |
+| P0 | `security_vuln` or `data_loss`; `broken_core` with a `normal` trigger |
+| P1 | `broken_core` with another trigger; `broken` with a `normal` trigger |
+| P2 | `broken` with another trigger; `degraded` or `security_hardening` with a `normal` trigger; a broken written project rule |
+| P3 | Everything else |
+
 ## Output
 
-One block for each finding. This is the start of the output of a real run:
+One block for each finding. This is the start of the output of a run:
 
 ```text
 review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v4
 findings: 4
 - src/flows/partialRefund.ts:10-10 [bug] The handling fee is not rounded down to whole cents.
-  verdict verified, priority P1, nature critical, fix_effort easy, score 70, action inline
+  verdict verified, impact broken, trigger normal, fix_effort easy, origin introduced, priority P1, score 75, action inline
   For a request of 100 cents the 1.5% fee is taken as 1.5 cents instead of being rounded down to 1 cent. The flow returns 98.5 cents instead of 99.
   fix Round the handling fee down to whole cents before you take it from the refund.
   rationale A request of 100 cents passes the check for a positive amount, and the fee of 1.5 cents is taken without rounding, so the flow returns 98.5 cents instead of 99.
@@ -652,10 +687,11 @@ findings: 4
 | Place, category, title, body | Reviewer | The file and lines, the kind of defect and its description |
 | `fix` | Reviewer | How to fix the finding, in one to three sentences, or what has to be checked or decided when the fix is not clear |
 | `evidence` | Reviewer | The places the finding rests on |
-| `verdict` | Judge | `verified`, `unverified` or `refuted` |
-| `priority`, `nature`, `fix_effort` | Judge | The judge's labels |
+| `verdict`, `impact`, `trigger`, `fix_effort`, `origin` | Judge | The facts the judge marks. [What the judge marks](#what-the-judge-marks) lists them |
+| `trigger_condition`, `open_question`, `origin_evidence` | Judge | The sentences behind a label, when there are any |
+| `priority` | Scorer | `P0` to `P3`, from the impact and the trigger |
 | `rationale` | Judge | Why the judge decided so. It also says when the `fix` note is wrong; the note does not change the verdict or the score |
-| `score` | Scorer | 0-100, from the judge's labels |
+| `score` | Scorer | 0-100, from the judge's facts |
 | `action` | Scorer | What happens to the finding: `inline` for a comment on its lines, `summary` for the summary comment, `stored` for the run record only |
 | `comment_ref` | Platform | The [comment that holds the finding](#the-written-comments-in-the-output), in a run that wrote it |
 
