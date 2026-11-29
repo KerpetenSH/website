@@ -74,7 +74,7 @@ What the pull request gets:
 
 - The comments come from `github-actions[bot]`, the identity of the workflow's own token.
 - A second run for the same commit writes no comment twice.
-- With the workflow's own token every run reviews the whole pull request: that token cannot read its own account, which an [incremental review](/docs/reviewing/#a-later-run) needs. With a [bot account of your own](#from-a-bot-account-of-your-own), a run after a push reviews only the new commits.
+- A run after a push reviews [only the new commits](/docs/reviewing/#a-later-run). `fetch-depth: 0` is needed for this too: the last reviewed commit must be in the clone.
 - The step fails with exit code 1 when a comment could not be written. The log says which one and why.
 
 [Reviewing](/docs/reviewing/#writing-the-comments-to-a-pull-request) has the details, the exit codes and the error messages.

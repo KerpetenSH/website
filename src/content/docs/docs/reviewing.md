@@ -369,6 +369,7 @@ scope: incremental, since last reviewed commit 69435fefd9f2
 
 - **Where the last reviewed commit lives.** In the hidden [marker](#the-summary-comment) of the summary comment, and nowhere else. Delete your summary comment and the next run reviews the whole pull request.
 - **Only your own summary counts.** A summary comment of another account is ignored, whatever its marker says. So nobody else's comment can make your review skip commits.
+- **In GitHub Actions, "your own" is `github-actions[bot]`.** The workflow's own token cannot read its account, so Kerpeten takes the name that token writes under. A job that uses the token of another app reviews the whole pull request each time.
 - **The summary shows the latest run.** After an incremental run it lists only that run's findings and says so: "Reviewed only the commits after `<commit>`. Earlier findings are not listed again." The line comments of earlier runs stay.
 - **A run that was not whole does not move the last reviewed commit.** That is a run a limit ended early, a run where the judge could not judge a finding, or a run where a line comment could not be written. So the next run does not skip what this one missed.
 - **`--dry-run --mr` chooses in the same way.** It writes nothing, so it never moves the last reviewed commit.
@@ -386,7 +387,7 @@ scope: full, fallback: the last reviewed commit is no longer part of the branch 
 
 | Reason in `--json` | What happened |
 | --- | --- |
-| `account_unknown` | The account that runs the review could not be read. The default token of a GitHub Actions job is such a token |
+| `account_unknown` | The account that runs the review could not be read |
 | `other_account` | The summary comment that is there was written by another account |
 | `not_whole` | The last review was not whole |
 | `commit_missing` | The last reviewed commit is not in your clone |
