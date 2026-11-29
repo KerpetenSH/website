@@ -16,7 +16,7 @@ kerpeten review --dry-run
 kerpeten review --mr 12
 ```
 
-> **Status:** Kerpeten writes comments to a GitHub pull request. For a GitLab merge request it reads the merge request, and writing is not built yet. Nothing is sent to the backend yet.
+> **Status:** Kerpeten writes comments to a GitHub pull request and to a GitLab merge request. Nothing is sent to the backend yet.
 
 ## What is reviewed
 
@@ -155,7 +155,7 @@ merge request: #12 Add a division helper (open), github github.com, project 1296
 
 The order is fixed, so that a review that cannot run costs nothing:
 
-1. The platform is chosen and the project is read from `origin`. A review without `--dry-run` of a GitLab merge request stops here.
+1. The platform is chosen and the project is read from `origin`.
 2. The tool reads the pull request or merge request of that project.
 3. `HEAD` is checked against its last commit, and the base commit is looked up.
 4. The uncommitted changes are checked.
@@ -182,7 +182,7 @@ Exit code 2: you can put it right, and the error says how.
 | `HEAD` is not the last commit of the pull request or merge request | Run `gh pr checkout <n>` or `glab mr checkout <n>`, or push your commits |
 | The base commit is not in the repository | Run `git fetch origin` |
 | `--mr` is not a whole number of 1 or more, or `--base` is given too | Fix the command line |
-| `--mr` without `--dry-run` in a GitLab repository | Writing to a GitLab merge request is not built yet. Run with `--dry-run` to see the comments the review would write |
+| `--mr` without `--dry-run` in a GitLab repository, and your account has draft comments on the merge request | [Publish or delete your drafts](#on-gitlab), or run with another account |
 
 Exit code 1: the platform failed at a read.
 
@@ -297,8 +297,12 @@ A comment is sent from your own account, and its text comes from a model. So out
 | --- | --- |
 | A mention of a user or a team | `@name`, `@org/team` |
 | A reference to an issue or a pull request | `#12`, `owner/repo#12`, `owner#12`, `GH-12` |
+| A GitLab reference | `!12`, `&12`, `GL-12`, `~label`, `%milestone`, `$12`, `[issue:12]` |
+| A line that starts with `/` and a word | `/close`, `/title New title`, `/usr/bin` |
 
 They read the same, but nobody is notified and no issue is linked.
+
+The last row matters on GitLab. There a line such as `/close` in a comment is a quick action: GitLab runs it with the rights of the account that wrote the comment. As code it does nothing. The rules are the same on both platforms, so a comment looks the same on GitHub and on GitLab.
 
 - Text inside a code span or a code block is not changed.
 - A character reference for `@` or `#`, such as `&#64;`, is shown as written, so it makes no mention.
@@ -348,8 +352,29 @@ The other forms of the command:
 | Command | What happens |
 | --- | --- |
 | `kerpeten review --dry-run --mr 12` | Writes nothing and shows the comments it would write |
-| `kerpeten review --mr 12` in a GitLab repository | Writing to a GitLab merge request is not built yet. The review stops with exit code 2 before any model is called and says to run with `--dry-run` |
+| `kerpeten review --mr 12` in a GitLab repository | Writes to merge request 12. [On GitLab](#on-gitlab) says what differs |
 | `kerpeten review` without `--mr` | There is no pull request to write to. The review stops with exit code 2 and says to give `--mr <n>` or `--dry-run` |
+
+### On GitLab
+
+`kerpeten review --mr <n>` writes to a GitLab merge request in the same way:
+
+```sh
+glab mr checkout 12
+kerpeten review --mr 12
+```
+
+| On the merge request | What it holds |
+| --- | --- |
+| One thread per line comment | Made as draft comments first and published together with one request, like a review you submit by hand |
+| One summary comment | As on GitHub. A later run updates it |
+
+- **The account.** The comments come from the account `glab` is signed in with, or from the token in `GITLAB_TOKEN`. The token needs the `api` scope. A project or group access token gives the comments a bot user of their own. `CI_JOB_TOKEN` is not enough.
+- **Your own draft comments stop a writing run.** GitLab publishes all drafts of an account on a merge request at once, so the publish would also send a review you have not finished. When your account has such a draft, the run stops before any model is called, with exit code 2, and says how many there are. Publish or delete them, or run with another account. `--dry-run` is never stopped by them.
+- **All or nothing.** When one draft cannot be made, Kerpeten deletes the drafts it made and publishes nothing. A merge request never gets half a review.
+- **A line GitLab cannot place** moves its finding to the summary comment, and the run still ends with 0. The same happens for a file GitLab shows collapsed or as too large.
+- **A draft an earlier run left behind** after a failure is deleted by the next run. Kerpeten knows it by its hidden marker.
+- The error lines say `GitLab` where the GitHub ones say `GitHub`: `not written:` and `it is not known whether GitLab wrote it:`.
 
 ### A later run
 
@@ -394,7 +419,7 @@ scope: full, fallback: the last reviewed commit is no longer part of the branch 
 | `not_ancestor` | The last reviewed commit is no longer part of the branch, as after a rebase or a force-push |
 | `base_moved` | The base branch was merged into the branch since the last review |
 
-On GitLab every run reviews the whole merge request for now.
+This works the same on GitLab.
 
 ### The written comments in the output
 
@@ -428,7 +453,7 @@ Two more kinds exist:
 | `comment_ref` | When |
 | --- | --- |
 | `github:review/<id>` | The review. A line comment has this ref only when its own id could not be read back after the write |
-| `gitlab:note/<id>` | Reserved for GitLab |
+| `gitlab:note/<id>` | A comment on a GitLab merge request: a line comment or the summary comment |
 
 `--json` has the same refs. Each written finding has `comment_ref` as its last key, and so has each written comment of `comment_plan`:
 
@@ -458,7 +483,7 @@ Two more kinds exist:
 | --- | --- |
 | `0` | The review ran and every planned comment was written |
 | `1` | A finding that was to be written is in no written comment, or [nothing was written](#when-nothing-is-written). Also, as in a dry run, when the platform failed or the reviewer gave no result |
-| `2` | A wrong input, as in a dry run. Also a review without `--dry-run` that has no `--mr`, or that is of a GitLab merge request |
+| `2` | A wrong input, as in a dry run. Also a review without `--dry-run` that has no `--mr`, or a GitLab merge request on which your account has [draft comments of its own](#on-gitlab) |
 
 These count as written, so the exit code stays 0:
 

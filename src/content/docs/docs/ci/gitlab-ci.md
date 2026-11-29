@@ -90,6 +90,22 @@ Use `--base` with the last commit of the target branch, which GitLab gives in su
     - kerpeten review --dry-run --base "$CI_MERGE_REQUEST_TARGET_BRANCH_SHA" > review.txt
 ```
 
+## Writing the comments
+
+Without `--dry-run`, the job writes its comments to the merge request:
+
+```yaml
+  script:
+    - kerpeten review --mr "$CI_MERGE_REQUEST_IID"
+```
+
+- The token in `GITLAB_TOKEN` now needs the scope `api`; `read_api` only reads. `CI_JOB_TOKEN` is not enough.
+- A project access token is the tidy choice: the comments come from a bot user named after the token, not from a person.
+- A run after a push reviews [only the new commits](/docs/reviewing/#a-later-run).
+- The job ends with exit code 1 when a comment could not be written. The log says which one and why.
+
+[Reviewing](/docs/reviewing/#on-gitlab) has the details.
+
 ## Fail the job on a strong finding
 
 A review with findings ends with exit code 0. To make the job fail when a finding scores high enough for a comment on its line, write JSON and check it. `jq` is not in the image, so install it with ripgrep:

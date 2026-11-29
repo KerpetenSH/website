@@ -12,7 +12,7 @@ Start from a ready example:
 
 Other systems work the same way. This page lists what a job needs.
 
-> **Status:** Kerpeten writes comments to a GitHub pull request. Writing to a GitLab merge request is not built yet: there the findings are in the job log or in a file the job keeps.
+> **Status:** Kerpeten writes comments to a GitHub pull request and to a GitLab merge request.
 
 ## What the job needs
 
@@ -50,7 +50,7 @@ With `--mr`, give the number. On GitHub this writes the comments to the pull req
 kerpeten review --mr <number>
 ```
 
-With `--dry-run` it writes nothing and shows the comments it would write. A GitLab merge request needs `--dry-run`:
+With `--dry-run` it writes nothing and shows the comments it would write:
 
 ```sh
 kerpeten review --dry-run --mr <number>

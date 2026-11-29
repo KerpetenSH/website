@@ -5,7 +5,7 @@ description: "Install Kerpeten, set it up in a repository, run the first review 
 
 Kerpeten reviews a code change with two models. The reviewer model reports defects. The judge model checks each finding against the code.
 
-> **Status:** Kerpeten is at an early stage. It prints the findings in your terminal or [in your pipeline](/docs/ci/) log, and writes them to a GitHub pull request as comments. Writing to a GitLab merge request is not built yet.
+> **Status:** Kerpeten is at an early stage. It prints the findings in your terminal or [in your pipeline](/docs/ci/) log, and writes them to a GitHub pull request or a GitLab merge request as comments.
 
 ## First review
 
