@@ -18,7 +18,7 @@ This page lists the features planned for Kerpeten. They are not built yet. The i
 
 ### Parallel reviewers
 
-**Today:** one reviewer reads the whole change. A large pull request can be more than one reviewer can read within its limits.
+**Today:** one reviewer reads the change, or only the [new commits](/docs/reviewing/#a-later-run) of a pull request or merge request that was reviewed before. A large pull request can be more than one reviewer can read within its limits.
 
 **Planned:** a change is split into parts, and several reviewers review the parts at the same time. Their findings are then judged as before. This makes large pull requests reviewable.
 
