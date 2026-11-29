@@ -1,6 +1,6 @@
 ---
 title: Reviewing
-description: "How to review a branch, a pull request or a merge request, write the comments to a GitHub pull request, and read the result."
+description: "How to review a branch, a pull request or a merge request, write the comments to the pull request or merge request, and read the result."
 ---
 
 `kerpeten review --dry-run` reviews the change between a base and your last commit and prints the findings.
@@ -10,7 +10,7 @@ cd /path/to/your-repository
 kerpeten review --dry-run
 ```
 
-`kerpeten review --mr <n>` reviews a GitHub pull request and [writes its comments to it](#writing-the-comments-to-a-pull-request):
+`kerpeten review --mr <n>` reviews a GitHub pull request or a GitLab merge request and [writes its comments to it](#writing-the-comments-to-a-pull-request):
 
 ```sh
 kerpeten review --mr 12
@@ -63,7 +63,7 @@ kerpeten review --dry-run --mr 12
 
 `--mr <n>` reviews pull request or merge request `n` of the project the `origin` remote names. On GitLab, `n` is the number inside the project, the one in `!12`.
 
-With `--dry-run` the review writes nothing. Without it, on GitHub, it [writes its comments to the pull request](#writing-the-comments-to-a-pull-request).
+With `--dry-run` the review writes nothing. Without it, it [writes its comments to the pull request or merge request](#writing-the-comments-to-a-pull-request).
 
 What `--mr` changes:
 
@@ -200,7 +200,7 @@ Exit code 1: the platform failed at a read.
 A review with `--mr` makes a comment plan: what happens to each finding, and the exact text of each comment.
 
 - With `--dry-run` the plan is only shown.
-- Without it, on GitHub, the plan is [written to the pull request](#writing-the-comments-to-a-pull-request).
+- Without it, the plan is [written to the pull request or merge request](#writing-the-comments-to-a-pull-request).
 
 The text output has one line for the plan after the `findings:` line:
 
@@ -404,6 +404,17 @@ scope: incremental, since last reviewed commit 69435fefd9f2
 | A later run, after new commits | Only the commits after the last reviewed one |
 | A later run, nothing new | Nothing. No model is called, nothing is written, exit code 0 |
 | Any run with `--full` | The whole pull request again |
+
+The `scope:` line after the `review:` line says which one it was:
+
+| Run | `scope:` line |
+| --- | --- |
+| The first run, or a run with `--full` | `scope: full` |
+| A later run, after new commits | `scope: incremental, since last reviewed commit 69435fefd9f2` |
+| A later run, nothing new | `scope: nothing new since last reviewed commit a81c03e4d7b5; --full reviews the whole pull request again` |
+| A later run that has to review everything | `scope: full, fallback: ...`, see [below](#when-a-later-run-reviews-everything) |
+
+On GitLab the "nothing new" line ends with `the whole merge request again`.
 
 - **Where the last reviewed commit lives.** In the hidden [marker](#the-summary-comment) of the summary comment, and nowhere else. Delete your summary comment and the next run reviews the whole pull request.
 - **Only your own summary counts.** A summary comment of another account is ignored, whatever its marker says. So nobody else's comment can make your review skip commits.
@@ -695,7 +706,7 @@ findings: 4
 | `rationale` | Judge | Why the judge decided so. It also says when the `fix` note is wrong; the note does not change the verdict or the score |
 | `score` | Scorer | 0-100, from the judge's facts |
 | `action` | Scorer | What happens to the finding: `inline` for a comment on its lines, `summary` for the summary comment, `stored` for the run record only |
-| `comment_ref` | GitHub | The [comment that holds the finding](#the-written-comments-in-the-output), in a run that wrote it |
+| `comment_ref` | Platform | The [comment that holds the finding](#the-written-comments-in-the-output), in a run that wrote it |
 
 About the action:
 
@@ -736,6 +747,7 @@ The reviewer reads at most 400,000 characters of the diff. A longer diff is cut 
 review: DIFF CUT at 400000 characters, the reviewer's input limit; the rest of the diff was not read
 ```
 
-- stderr has the same line, and `--json` has `"diff_cut_at": 400000`.
+- stderr has a line of its own, also with `--json`: `kerpeten review: diff cut at 400000 characters, the reviewer's input limit`.
+- `--json` has `"diff_cut_at": 400000`.
 - The summary comment says that the diff was too long to be read whole, so findings may be missing.
 - The run is not whole, so the [last reviewed commit](#a-later-run) does not move, and the next run reads the same range again.
