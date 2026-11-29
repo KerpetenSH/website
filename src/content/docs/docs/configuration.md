@@ -247,8 +247,15 @@ scoring:
 - **Trigger** takes points off: 20 for an `unusual` trigger, 5 for an `unknown` one.
 - **A hard fix** takes 10 off, except for `security_vuln`, `data_loss` and `broken_core`: a defect that is hard to fix is not less important.
 - **Convention:** a verified finding that breaks a written project rule starts from at least 45.
-- **Not verified:** the score is multiplied by 0.5 and rounded. A `trigger: unknown` counts as not verified too, because the callers were not readable. A `refuted` finding scores 0.
+- **Not verified:** the score is multiplied by 0.5 and rounded to a whole number. A `trigger: unknown` counts as not verified too, because the callers were not readable. A `cosmetic` finding that is not verified scores 0.
+- **Refuted:** a `refuted` finding scores 0.
+- The score is never below 0 or above 100. A verified score keeps up to two decimals.
 - Every value is optional; a value left out keeps its default. No other key is allowed in the block.
+
+| Values | Range |
+| --- | --- |
+| `impact`, `trigger_penalty`, `hard_fix_penalty`, `convention` | 0-100, with at most two decimals |
+| `unverified_multiplier` | 0-1 |
 
 Three examples with the defaults:
 
@@ -276,10 +283,10 @@ thresholds:
 | `summary` or more | It goes into the summary comment |
 | Lower | It is only stored |
 
-`summary` must not be above `inline`.
+Both are 0-100, with at most two decimals. `summary` must not be above `inline`.
 
 Three rules come before the thresholds:
 
 - A finding that is not verified never gets a line comment. When its impact is `broken` or heavier and the judge named an open question, it goes to the summary, which shows the question. Every other one is only stored.
-- A defect that was there before the change (`origin: pre_existing`), or whose origin is not known, goes to the summary at most. It is never left out of the pull request.
+- A defect that was there before the change (`origin: pre_existing`), or whose origin is not known, goes to the summary at most: a score for a line comment takes it to the summary instead, never out of it.
 - A `refuted` finding is only stored.
