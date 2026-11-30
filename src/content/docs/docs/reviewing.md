@@ -919,7 +919,7 @@ How the parts are made:
 What each session gets:
 
 - the title and description of the pull request, the rule files and the extra context, as a single review does,
-- the list of every changed file, not only those of its part. The list holds at most 2,000 files or 100,000 characters. When it is cut, the session is told that some files of the other parts are not listed, and stderr says so too: `kerpeten review: each reviewer session got 2000 of the 2400 changed files listed; a session did not see the paths of the other parts' files left out of the list`,
+- the list of every changed file, not only those of its part. The list holds at most 2,000 files or 100,000 characters. When it is cut, the session is told how many files are not listed, and stderr says so too, unless no session started: `kerpeten review: each reviewer session got 2000 of the 2400 changed files listed; a session did not see the paths of the other parts' files left out of the list`,
 - the diff of its part alone,
 - a note that says which part of how many it is. Its tools still read every file at the head commit.
 
@@ -966,7 +966,7 @@ review: PARTIAL, not reviewed files: 2
 - The run is not whole, so the [last reviewed commit](#a-later-run) does not move, and the next run reads the same range again.
 - When no session gives a result, the review has no result: the command ends with exit code 1, as a single review does. A session that gives a result with no findings is a result. So one such session and parts that ran out of time make a partial review, not exit code 1.
 - A provider that refuses the plan stops the whole review, as before.
-- A review that ends with exit code 1 prints nothing on stdout. stderr then lists each file that was not reviewed before the error, one line each: `kerpeten review: changed file not reviewed: src/b.ts (part 2: failed)`.
+- A review with no result, and one the plan stopped, print nothing on stdout. stderr then lists each file that was not reviewed before the error, one line each: `kerpeten review: changed file not reviewed: src/b.ts (part 2: failed)`. Other runs that end with exit code 1, such as one where a comment [could not be written](#when-nothing-is-written), still print their output.
 
 ### A file longer than the input limit
 
