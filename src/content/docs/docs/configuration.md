@@ -65,6 +65,7 @@ An answer may be at most 1,000 characters. A longer one is refused with `The ans
 | [`comment_language`](#comment-language) | The language of the findings | `en` |
 | [`ignore`](#skipped-files) | More changed files to leave out of the diff | Only the built-in rules apply |
 | [`include`](#skipped-files) | Changed files that are always reviewed | None |
+| [`tests`](#test-files) | More changed files that are tests | Only the built-in patterns apply |
 | [`limits`](#limits) | Tool calls, time and line comments | No tool call limit, 60 minutes, 10 line comments |
 | [`scoring`](#scoring) | The points behind the score of a finding | See [Scoring](#scoring) |
 | [`thresholds`](#thresholds) | The scores for the actions `inline` and `summary` | 60 and 30 |
@@ -285,14 +286,44 @@ A review [lists every skipped file](/docs/reviewing/#skipped-files) with its rul
 
 > **Upgrading from 0.3.0:** `ignore` used to replace a default of two patterns. Now it adds to the built-in rules, so `ignore: []` no longer means "review everything". Write `include: ["**"]` for that.
 
+## Test files
+
+Kerpeten keeps test files apart from code. When it [splits a diff into parts](/docs/reviewing/#a-large-diff-in-parts), test files go into parts of their own. For now the same reviewer reviews them, after the code parts. These patterns always mark a test file:
+
+| Kind | Patterns |
+| --- | --- |
+| Folders | `test/`, `tests/`, `__tests__/`, `__mocks__/`, `testdata/`, `androidTest/` |
+| Scripts | `*.test.*` and `*.spec.*` for `js`, `jsx`, `mjs`, `cjs`, `ts`, `tsx`, `mts`, `cts` |
+| Go, Python, Ruby, Elixir, Dart, C++ | `*_test.go`, `*_test.py`, `*_test.rb`, `*_test.exs`, `*_test.dart`, `*_test.cc`, `*_test.cpp` |
+| Python | `test_*.py`, `conftest.py` |
+| Ruby | `*_spec.rb` |
+| Java, Kotlin, Scala, C#, Swift, PHP | `*Test` and `*Tests` with the extension of the language, such as `UserServiceTest.java` |
+| Kotlin, Scala, Groovy | `*Spec.kt`, `*Spec.scala`, `*Spec.groovy` |
+
+- The patterns match in any folder.
+- Not in the list: a `spec/` folder, because it often holds API specifications. Add it with `tests` when it holds your tests.
+
+`tests` marks more files as tests:
+
+```yaml
+tests:
+  - "e2e/**"
+  - "spec/**"
+```
+
+- It adds to the built-in patterns and never replaces them.
+- A pattern is read as in [Skipped files](#skipped-files), with the same limits.
+- A skipped file is not reviewed at all, so it is in no group, test or code.
+
 ## Limits
 
 All limits are optional:
 
 ```yaml
 limits:
-  max_tool_calls: 40                  # tool calls of the reviewer, 1-1000; left out, there is no limit
-  max_duration_minutes: 60            # time for the reviewer, 1-360; 60 when left out
+  max_tool_calls: 40                  # tool calls of each reviewer session, 1-1000; left out, there is no limit
+  max_duration_minutes: 60            # time for all reviewer sessions together, 1-360; 60 when left out
+  max_reviewer_parallel: 4            # reviewer sessions at the same time, 1-16; 1 runs them one after another
   max_judge_tool_calls: 15            # tool calls per judge call, 1-1000; left out, there is no limit
   max_judge_parallel: 4               # judge calls at the same time, 1-16; 1 runs them one after another
   max_judge_duration_minutes: 60      # time for the whole judge stage, 1-360; 60 when left out
@@ -304,11 +335,21 @@ limits:
 - The judge has its own limits beside the reviewer's, so neither model can spend the other's share.
 - The judge's time starts when the judge stage starts. So the longest run is the reviewer's time plus the judge's.
 
+### Limits of a review in parts
+
+A diff that is [split into parts](/docs/reviewing/#a-large-diff-in-parts) runs one reviewer session per part:
+
+- `max_tool_calls` holds for each session on its own. A review of three parts can make three times as many tool calls.
+- `max_duration_minutes` holds for all sessions together. It counts from the start of the review. A session that would start after the time is up does not start, and its files are listed as not reviewed.
+- `max_reviewer_parallel` is the most sessions that run at the same time. The others wait for a free place. A lower number is slower but puts less load on the provider at once.
+- A diff that is one part runs one session, exactly as before parts existed.
+
 ### When a limit is reached
 
 | What happens | What Kerpeten does |
 | --- | --- |
 | A judge limit ends the judge stage | The review counts as partial. The findings left unjudged keep a `judge_error` |
+| The reviewer's time ends a session of a review in parts, or comes before a session started | The review counts as partial. The files of that part are [listed as not reviewed](/docs/reviewing/#files-that-were-not-reviewed). The findings of every session are kept |
 | A tool call is still running when a model's time is up | Kerpeten stops waiting for it and asks the model for its answer with what it has. The review counts as partial and keeps its findings |
 
 ### Line comments

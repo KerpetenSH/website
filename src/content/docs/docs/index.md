@@ -94,8 +94,8 @@ A model of `anthropic`, `openai` or `openrouter` can also send its requests to [
 ## How it works
 
 1. **Change.** Kerpeten takes the diff between the base and `HEAD`.
-2. **Reviewer.** The reviewer model reads the diff and the rule files, looks into the repository with its read-only tools and reports findings.
-3. **Filter.** Findings that point to a file or to lines that do not exist are dropped.
+2. **Reviewer.** The reviewer model reads the diff and the rule files, looks into the repository with its read-only tools and reports findings. A large diff is [split into parts](/docs/reviewing/#a-large-diff-in-parts), each reviewed in a session of its own.
+3. **Filter.** Findings that point to a file or to lines that do not exist are dropped, and so are findings that repeat one of an earlier part.
 4. **Judge.** Each finding goes to the judge model in its own call. The judge checks it against the code and labels it `verified`, `unverified` or `refuted`.
 5. **Scorer.** The labels become a score from 0 to 100. The score decides what happens to the finding: a comment on its line, a line in the summary, or nothing.
 6. **Comment plan.** For a pull request or merge request, Kerpeten decides which findings become comments on lines of the diff, which go to the one summary comment and which are already written.

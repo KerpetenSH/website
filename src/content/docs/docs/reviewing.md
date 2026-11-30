@@ -281,7 +281,7 @@ A pull request or merge request has one summary comment. It:
 - names the commit that was reviewed and the number of line comments of the run, and how many findings already had a line comment when there are any,
 - lists the findings of the summary, the highest score first, each with its priority in its heading, its place and category below it and a rule before the next one,
 - shows the open question of a finding that is not verified, marked with ❓,
-- says so when the run was not whole, in a note that starts with ⚠️: the review ended early, the diff was too long to read whole, a comment could not be written, or the judge could not check a finding,
+- says so when the run was not whole, in a note that starts with ⚠️: the review ended early, changed files were [not reviewed](#files-that-were-not-reviewed), a comment could not be written, or the judge could not check a finding,
 - has one sentence that says so when the review has nothing to report,
 - ends with a marker of its own, `<!-- kerpeten:summary v1 head=<commit> -->`.
 
@@ -430,7 +430,7 @@ On GitLab the "nothing new" line ends with `the whole merge request again`.
 - **Only your own summary counts.** A summary comment of another account is ignored, whatever its marker says. So nobody else's comment can make your review skip commits.
 - **In GitHub Actions, "your own" is `github-actions[bot]`.** The workflow's own token cannot read its account: GitHub answers HTTP 403. When that happens and the variable `GITHUB_ACTIONS` is `true`, as GitHub Actions sets it in every job, Kerpeten takes the name that token writes under and logs a warning. A job that uses the token of another app reviews the whole pull request each time.
 - **The summary shows the latest run.** After an incremental run it lists only that run's findings and says so: "Reviewed only the commits after `<commit>`. Earlier findings are not listed again." The line comments of earlier runs stay.
-- **A run that was not whole does not move the last reviewed commit.** That is a run a limit ended early, a run whose diff was too long for the reviewer to read whole, a run where the judge could not judge a finding, or a run where a line comment could not be written. So the next run does not skip what this one missed.
+- **A run that was not whole does not move the last reviewed commit.** That is a run a limit ended early, a run that left a changed file [not reviewed](#files-that-were-not-reviewed), a run where the judge could not judge a finding, or a run where a line comment could not be written. So the next run does not skip what this one missed.
 - **`--dry-run --mr` chooses in the same way.** It writes nothing, so it never moves the last reviewed commit.
 - **Nothing is fetched.** The last reviewed commit must be in your clone.
 
@@ -683,7 +683,7 @@ A change that breaks a rule in your `AGENTS.md` or `CLAUDE.md` is a finding with
 
 ## The judge
 
-1. The candidate filter checks each finding against the files at `HEAD`. It drops a finding that does not point at real lines, and clips a long one.
+1. The candidate filter checks each finding against the files at `HEAD`. It drops a finding that does not point at real lines, and clips a long one. In a [review in parts](#a-large-diff-in-parts) it then drops a finding that repeats one of an earlier part.
 2. Each kept finding goes to the judge in its own call.
 
 The filter drops a finding for one of these reasons:
@@ -696,6 +696,7 @@ The filter drops a finding for one of these reasons:
 | `bad_range` | Its last line comes before its first line |
 | `line_outside` | Its last line is after the end of the file |
 | `blank_range` | All its lines are empty |
+| `duplicate` | It repeats a finding of an earlier [part](#a-large-diff-in-parts): the same file, lines that overlap and the same category |
 
 A finding of more than 50 lines is clipped to its first 50 lines. The text output counts both after the findings, only when there are any:
 
@@ -704,7 +705,7 @@ dropped: no_file 1, line_outside 2
 clipped to 50 lines: 1
 ```
 
-Each dropped finding is also in the log, with its reason.
+Each dropped finding is also in the log, with its reason. A `duplicate` is logged with all its text and the part of the finding it repeats.
 
 When no finding is left, because the reviewer reported none or the filter dropped them all, the judge is not called.
 
@@ -784,7 +785,7 @@ About the action:
 
 ### Usage
 
-The usage is reported per role: a `reviewer` entry, and a `judge` entry only when the judge ran. The `judge` entry is the sum of all judge calls. When the change is empty, no model runs and the usage list is empty.
+The usage is reported per role: a `reviewer` entry, and a `judge` entry only when the judge ran. The `reviewer` entry is the sum of all [reviewer sessions](#a-large-diff-in-parts), the `judge` entry the sum of all judge calls. When the change is empty, no model runs and the usage list is empty.
 
 The text output ends with these lines:
 
@@ -796,7 +797,7 @@ judge tool calls: 22
 ```
 
 - `cache read` and `cache write` are there only when the provider reports them.
-- `tool calls:` counts the tool calls of the reviewer, `judge tool calls:` those of all judge calls together. Both lines are always there, also with 0.
+- `tool calls:` counts the tool calls of all reviewer sessions together, `judge tool calls:` those of all judge calls together. Both lines are always there, also with 0.
 
 ### JSON
 
@@ -808,7 +809,8 @@ judge tool calls: 22
 | [`review_scope`](#a-later-run) | Always: `full` or `incremental` |
 | `reviewed_from_sha` | With `incremental`: the last reviewed commit. When it is the head commit, nothing was new |
 | [`full_fallback_reason`](#when-a-later-run-reviews-everything) | When a later run reviewed the whole pull request |
-| `diff_cut_at` | When the diff was [too long](#a-diff-that-is-too-long) and cut |
+| [`parts`](#parts-in-json) | Always: one entry per reviewer session. Empty when no model ran |
+| [`not_reviewed_files`](#parts-in-json) | Always. Empty when every changed file was reviewed |
 | [`skipped_files`](#skipped-files) | Always. Each entry has `file`, `rule` and, for the rule `ignore`, `pattern` |
 | `findings` | Always |
 | [`comment_plan`](#the-comment-plan) | When the review has a comment plan |
@@ -900,17 +902,108 @@ judge: PARTIAL (time_budget)
 
 - The reviewer keeps the findings it gave. The judge stage is partial only when its time left a finding unjudged; that finding gets a `judge_error`.
 - A judge call that reaches `max_judge_tool_calls` is asked for its answer with what it has. That does not make the stage partial.
-- When the reviewer gives no answer at all, there is no result: the command ends with exit code 1 and `kerpeten review: the reviewer gave no result (<reason>): <error>`.
+- When the reviewer gives no answer at all, there is no result: the command ends with exit code 1 and `kerpeten review: the reviewer gave no result (<reason>): <error>`, after one line for each [file that was not reviewed](#files-that-were-not-reviewed).
 
-### A diff that is too long
+## A large diff in parts
 
-The reviewer reads at most 400,000 characters of the diff. A longer diff is cut there, and the run says so everywhere:
+Kerpeten splits the diff into parts and reviews each part in a session of its own. Parts are filled up to about 100,000 characters of diff, the group budget. The budget is provisional, and it is no hard cap: a single file can be longer.
+
+How the parts are made:
+
+- A file is never split. All of its diff is in one part.
+- Files are filled into parts in folder order, so the files of one folder stand together.
+- [Test files](/docs/configuration/#test-files) go into parts of their own, after the code parts. For now the same reviewer reviews them. So a change of code and tests is at least two parts.
+- A file whose diff alone is longer than the budget gets a part of its own, of whatever size. Only the input limit of 400,000 characters [cuts a diff](#a-file-longer-than-the-input-limit).
+- A diff that is one part, such as a small change without test files, runs one session, and that session gets exactly the request a review got before parts existed.
+
+What each session gets:
+
+- the title and description of the pull request, the rule files and the extra context, as a single review does,
+- the list of every changed file, not only those of its part. The list holds at most 2,000 files or 100,000 characters. When it is cut, the session is told how many files are not listed, and stderr says so too, unless no session started: `kerpeten review: each reviewer session got 2000 of the 2400 changed files listed; a session did not see the paths of the other parts' files left out of the list`,
+- the diff of its part alone,
+- a note that says which part of how many it is. Its tools still read every file at the head commit.
+
+The sessions run side by side, at most [`max_reviewer_parallel`](/docs/configuration/#limits-of-a-review-in-parts) at a time. Their findings are joined in part order. A finding that repeats one of an earlier part is [dropped as `duplicate`](#the-judge) before the judge sees it.
+
+The text output lists the parts when there is more than one, or when a diff was cut:
 
 ```text
-review: DIFF CUT at 400000 characters, the reviewer's input limit; the rest of the diff was not read
+parts: 3
+  part 1/3 code, 12 files: reviewed
+    src/api/orders.ts
+    ...
+  part 2/3 code, 1 file, diff cut at 400000 characters: reviewed
+    src/generated/schema.ts
+  part 3/3 tests, 4 files: reviewed
+    test/api/orders.test.ts
+    ...
 ```
 
-- stderr has a line of its own, also with `--json`: `kerpeten review: diff cut at 400000 characters, the reviewer's input limit`.
-- `--json` has `"diff_cut_at": 400000`.
-- The summary comment says that the diff was too long to be read whole, so findings may be missing.
+The log lines of a session carry its part, such as `part=2/3`.
+
+### Files that were not reviewed
+
+A part can end without reviewing its files. The run then lists them and counts as partial:
+
+```text
+review: PARTIAL (time_budget)
+review: PARTIAL, not reviewed files: 2
+  src/b.ts (part 2: time_budget)
+  src/c.ts (part 2: time_budget)
+```
+
+| Reason | What happened |
+| --- | --- |
+| `failed` | The session gave no result, because its model failed or it threw |
+| `time_budget` | The session ran out of [time](/docs/configuration/#limits-of-a-review-in-parts). Its findings are kept |
+| `model_error` | A model call of the session failed and it answered with what it had. Its findings are kept |
+| `not_started` | The time was up, or the provider refused further requests, before the session could start |
+| `diff_unread` | The diff of the file was longer than the input limit, and the session did not read the rest. See below |
+
+- The findings of the other parts are kept.
+- stderr has one line, also with `--json`: `kerpeten review: 2 changed files were not reviewed; the output lists them`.
+- The summary comment counts the files that were not reviewed, so findings may be missing.
 - The run is not whole, so the [last reviewed commit](#a-later-run) does not move, and the next run reads the same range again.
+- When no session gives a result, the review has no result: the command ends with exit code 1, as a single review does. A session that gives a result with no findings is a result. So one such session and parts that ran out of time make a partial review, not exit code 1.
+- A provider that refuses the plan stops the whole review, as before.
+- A review with no result, and one the plan stopped, print nothing on stdout. stderr then lists each file that was not reviewed before the error, one line each: `kerpeten review: changed file not reviewed: src/b.ts (part 2: failed)`. Other runs that end with exit code 1, such as one where a comment [could not be written](#when-nothing-is-written), still print their output.
+
+### A file longer than the input limit
+
+The reviewer reads at most 400,000 characters of a diff. A file whose diff alone is longer gets a part of its own, and its diff is cut there. Nothing more is cut silently:
+
+- The note of the part names the lines of the file, at the head commit, that hold the rest of its changes. It asks the reviewer to read them with `read_file`, page by page, before it finishes.
+- Kerpeten checks which lines the session read. When it read all of them whole, the file counts as reviewed.
+- When it did not, the file is listed as not reviewed with `diff_unread`, and the review is partial.
+- `read_file` cuts a line longer than 2,000 characters and names it in `cut_lines`. Such a line is not read whole, so a file with one in the cut part is `diff_unread`.
+- `read_file` shows the file as it is at the head commit. Lines the cut part removes are shown nowhere. So a cut part that removes lines, such as most of a deleted file or a rewritten file, is always `diff_unread`, however much of the file the session read.
+- The log has one warning for the cut: `reviewer input shortened` with `diff cut at 400000 characters`. A diff that fits is never cut.
+
+### Parts in JSON
+
+`parts` has one entry per part, in order. A part whose session never started has an entry too, with `status` `not_started`:
+
+```json
+{
+  "part": 2,
+  "kind": "code",
+  "files": ["src/generated/schema.ts"],
+  "fit": "over_limit",
+  "status": "partial",
+  "reason": "diff_unread",
+  "diff_cut_at": 400000,
+  "findings": 0
+}
+```
+
+| Key | What it is |
+| --- | --- |
+| `kind` | `code` or `tests` |
+| `fit` | `within_budget`, `over_budget` for one file longer than the budget, or `over_limit` for one file longer than the input limit |
+| `status` | `reviewed`, `partial`, `failed` or `not_started` |
+| `reason` | Why a part is not `reviewed`: a limit, an error, or `diff_unread` |
+| `diff_cut_at` | When the diff of the part was cut, the limit in characters |
+| `findings` | How many findings the session gave, before the filter |
+
+Each entry of `not_reviewed_files` has `file`, `part` and `reason`. Up to 0.6.0, `diff_cut_at` was a key of the whole output; it is now in the part whose diff was cut.
+
