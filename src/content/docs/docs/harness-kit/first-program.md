@@ -238,9 +238,9 @@ const [path, model] = process.argv.slice(2);
 if (path === undefined || model === undefined) throw new Error("usage: bun main.ts <file> <model-id>");
 
 const llm = AiSdkAdapter.fromSettings({
-  provider: "anthropic",
+  provider: "openrouter",
   model,
-  apiKey: process.env.ANTHROPIC_API_KEY ?? "",
+  apiKey: process.env.OPENROUTER_API_KEY ?? "",
   zdr: false,
 });
 
@@ -265,10 +265,12 @@ try {
 Run it from the directory that holds `tsconfig.json`:
 
 ```sh
-ANTHROPIC_API_KEY=<key> bun main.ts notes.txt <model-id>
+OPENROUTER_API_KEY=<key> bun main.ts notes.txt <model-id>
 ```
 
 It prints the one-sentence summary. With an empty key, `fromSettings` throws `the API key is empty` before anything starts.
+
+The example uses OpenRouter. Any provider of [Models](/docs/harness-kit/models/) works the same way, also a model server on your machine: `provider: "openai"` with its `baseUrl`, such as `http://localhost:11434/v1` for Ollama.
 
 ## What happened
 

@@ -21,7 +21,7 @@ Other systems work the same way. This page lists what a job needs.
 | Kerpeten | `npm install -g kerpeten`. Linux on x64 or arm64 with glibc, such as Debian or Ubuntu. There is no build for Alpine. |
 | ripgrep | `rg` on `PATH`, for example `apt-get install -y ripgrep`. The models search your code with it. |
 | The configuration | A `.kerpeten.yml` in the repository. Run `kerpeten init` once on your machine and commit the file. |
-| A key | The API key of your provider, as a secret variable of the pipeline: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `OPENROUTER_API_KEY`. |
+| A key | The API key of your provider, as a secret variable of the pipeline: `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. A [local model](/docs/configuration/#local-models) works on a runner of your own that runs the model server. |
 | The history | The last commit of the change and its base commit. A shallow clone does not have the base, so fetch the whole history. |
 | A clean checkout | The working copy at the last commit of the change, with no changed tracked files. |
 
@@ -96,7 +96,7 @@ jq -e '[.findings[] | select(.action == "inline")] | length == 0' review.json
 The key is a secret. Most systems do not give secrets to a pipeline that runs for a pull request from a fork. Without the key Kerpeten stops with exit code 2 and says which variable is missing:
 
 ```text
-kerpeten review: the reviewer API key is missing; set ANTHROPIC_API_KEY
+kerpeten review: the reviewer API key is missing; set OPENROUTER_API_KEY
 ```
 
 The examples skip the job for forks.

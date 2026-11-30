@@ -29,7 +29,7 @@ jobs:
       - name: Review
         continue-on-error: true
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: |
           code=0
@@ -42,7 +42,7 @@ jobs:
 ## Before the first run
 
 1. Run `kerpeten init` in the repository on your machine and commit the `.kerpeten.yml` it writes. [Getting started](/docs/) shows how.
-2. Add the key of your provider as a repository secret: **Settings → Secrets and variables → Actions → New repository secret**. The example uses `ANTHROPIC_API_KEY`; for another provider change the name in the workflow too.
+2. Add the key of your provider as a repository secret: **Settings → Secrets and variables → Actions → New repository secret**. The example uses `OPENROUTER_API_KEY`; for another provider change the name in the workflow too.
 
 ## What each part is for
 
@@ -88,7 +88,7 @@ To have the comments come from an account you choose, give the job a token of th
 
 ```yaml
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GH_TOKEN: ${{ secrets.KERPETEN_BOT_TOKEN }}
 ```
 
@@ -145,7 +145,7 @@ The output then shows the [comment plan](/docs/reviewing/#the-comment-plan): the
 ```yaml
       - name: Review
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: kerpeten review --dry-run --base ${{ github.event.pull_request.base.sha }}
 ```
 
@@ -160,7 +160,7 @@ The output then shows the [comment plan](/docs/reviewing/#the-comment-plan): the
 ```yaml
       - name: Review
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: kerpeten review --json > review.json
       - uses: actions/upload-artifact@v7

@@ -81,6 +81,8 @@ const llm = AiSdkAdapter.fromSettings({
 });
 ```
 
+So a model server on your machine works too, such as Ollama, LM Studio or llama.cpp. For Ollama, `baseUrl` is `http://localhost:11434/v1` and `model` is the name you pulled. The server does not check the key, but `fromSettings` needs one that is not empty.
+
 ### OpenRouter
 
 - `zdr: true` asks for zero data retention. It is sent only on OpenRouter's own address, not with a `baseUrl`.
