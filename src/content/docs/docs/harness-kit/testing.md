@@ -48,7 +48,7 @@ test("summarize without a key is a usage error", async () => {
   const code = await cli.run(["summarize", "--file", "notes.txt", "--model", "some-model"]);
 
   expect(code).toBe(ExitCode.USAGE);
-  expect(err).toEqual(["notes summarize: ANTHROPIC_API_KEY is not set"]);
+  expect(err).toEqual(["notes summarize: OPENROUTER_API_KEY is not set"]);
   expect(out).toEqual([]);
 
   await app.stop();

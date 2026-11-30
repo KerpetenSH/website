@@ -29,11 +29,11 @@ export class ModelStep extends FlowStepBase {
   private readonly env!: Env;
 
   public execute(state: SummarizeInput) {
-    const apiKey = this.env.ANTHROPIC_API_KEY;
+    const apiKey = this.env.OPENROUTER_API_KEY;
 
-    if (apiKey === undefined) return this.end(this.command.fail(ExitCode.USAGE, "ANTHROPIC_API_KEY is not set"));
+    if (apiKey === undefined) return this.end(this.command.fail(ExitCode.USAGE, "OPENROUTER_API_KEY is not set"));
 
-    const llm: LlmAdapter = AiSdkAdapter.fromSettings({ provider: "anthropic", model: state.model, apiKey, zdr: false });
+    const llm: LlmAdapter = AiSdkAdapter.fromSettings({ provider: "openrouter", model: state.model, apiKey, zdr: false });
     const quiet = () => {};
     const log: HarnessLogger = { debug: quiet, info: quiet, warn: (message) => this.command.report(message) };
 
@@ -358,7 +358,7 @@ A workflow and its flow steps read the command a CLI is running with `this.comma
 `report` and `fail` add the program and the command name, so the message does not hold them:
 
 ```text
-notes summarize: ANTHROPIC_API_KEY is not set
+notes summarize: OPENROUTER_API_KEY is not set
 ```
 
 Read outside a command, `this.command` throws. So a flow step that reads it works only in a workflow a CLI runs.
@@ -388,7 +388,7 @@ So a failure the user can cause becomes an exit code in one of two ways.
 **In a flow step**, report and end with the code:
 
 ```ts
-if (apiKey === undefined) return this.end(this.command.fail(ExitCode.USAGE, "ANTHROPIC_API_KEY is not set"));
+if (apiKey === undefined) return this.end(this.command.fail(ExitCode.USAGE, "OPENROUTER_API_KEY is not set"));
 ```
 
 **In the workflow**, override `rescue` for the errors that steps throw, also the steps of a workflow listed as a step:

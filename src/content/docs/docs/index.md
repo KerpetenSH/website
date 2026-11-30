@@ -5,6 +5,8 @@ description: "Install Kerpeten, set it up in a repository, run the first review 
 
 Kerpeten reviews a code change with two models. The reviewer model reports defects. The judge model checks each finding against the code.
 
+The models are yours to pick: a [local model](/docs/configuration/#local-models) on your own machine, any model on OpenRouter, Anthropic, OpenAI, your ChatGPT plan, or [another endpoint](/docs/configuration/#another-endpoint) that speaks one of their APIs. [Models](#models) lists what each one needs.
+
 > **Status:** Kerpeten is at an early stage. It prints the findings in your terminal or [in your pipeline](/docs/ci/) log, and writes them to a GitHub pull request or a GitLab merge request as comments.
 
 ## First review
@@ -26,13 +28,13 @@ Kerpeten reviews a code change with two models. The reviewer model reports defec
 
    `init` asks for the provider and the model of the reviewer and of the judge, and for the comment language. It writes `.kerpeten.yml` to the root of the repository and tells you what is still missing: ripgrep, a key or a sign-in. [kerpeten init](/docs/configuration/#kerpeten-init) has the details.
 
-3. Set the key of your provider, with your key in the place of `<your key>`:
+3. Set the key of your provider, with your key in the place of `<your key>`. For OpenRouter:
 
    ```sh
-   export ANTHROPIC_API_KEY="<your key>"
+   export OPENROUTER_API_KEY="<your key>"
    ```
 
-   For a ChatGPT plan, run `kerpeten auth login` instead.
+   For a ChatGPT plan, run `kerpeten auth login` instead. A [local model](/docs/configuration/#local-models) needs no account and no paid key.
 
 4. Commit your work, then run the review from inside the repository:
 
@@ -79,11 +81,12 @@ The reviewer wrote the finding and the `fix`. The judge marked the facts, from `
 
 ## Models
 
-| `provider` | What it needs |
+| Model | What it needs |
 | --- | --- |
+| A local model: Ollama, LM Studio, llama.cpp, vLLM or another server on your machine | `provider: openai` with the server's `base_url`. See [Local models](/docs/configuration/#local-models) |
+| `openrouter`: any model OpenRouter serves | `OPENROUTER_API_KEY` |
 | `anthropic` | `ANTHROPIC_API_KEY` |
 | `openai` | `OPENAI_API_KEY` |
-| `openrouter` | `OPENROUTER_API_KEY` |
 | `chatgpt` | A sign-in with `kerpeten auth login`; the requests count against your [ChatGPT plan](/docs/chatgpt-plan/) |
 
 A model of `anthropic`, `openai` or `openrouter` can also send its requests to [another endpoint](/docs/configuration/#another-endpoint) that speaks the same API. A `chatgpt` model cannot.

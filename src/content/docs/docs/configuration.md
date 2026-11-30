@@ -8,13 +8,14 @@ Kerpeten reads its settings from `.kerpeten.yml` in the root of the repository y
 ```yaml
 models:
   reviewer:
-    provider: anthropic
+    provider: openrouter
     model: <model-id>
   judge:
-    provider: anthropic
+    provider: openrouter
     model: <model-id>
 ```
 
+- The models can be any you like: a [local model](#local-models), any model on OpenRouter, Anthropic, OpenAI, your [ChatGPT plan](/docs/chatgpt-plan/) or [another endpoint](#another-endpoint).
 - [`kerpeten init`](#kerpeten-init) writes the file for you from a few questions, or you write it by hand. `init` never changes a `.kerpeten.yml` that is already there.
 - Commit the file, so that everyone on the project reviews with the same settings.
 - The file may be at most 1,048,576 bytes (1 MiB).
@@ -36,11 +37,13 @@ kerpeten review: invalid configuration: /path/to/your-repository/.kerpeten.yml: 
 
 An answer that is not valid gets a short reason, and the question is asked again. Then `init` checks the setup, prints `ok:` or `missing:` for ripgrep and for each key or sign-in, and ends with exit code 0, also when something is missing.
 
-It reads the answers line by line from standard input, so it can be scripted. This sets up Anthropic for both models, with English comments:
+It reads the answers line by line from standard input, so it can be scripted. This sets up OpenRouter for both models, with English comments:
 
 ```sh
-printf '%s\n' 2 "<model-id>" y en | kerpeten init
+printf '%s\n' 4 "<model-id>" y en | kerpeten init
 ```
+
+`init` does not ask about a local model or another endpoint. For those, write `.kerpeten.yml` by hand as [Local models](#local-models) shows.
 
 It stops with exit code 2 and writes nothing when:
 
@@ -73,20 +76,20 @@ An answer may be at most 1,000 characters. A longer one is refused with `The ans
 ## Requirements
 
 - [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`) on `PATH`.
-- A key for the reviewer's provider and one for the judge's provider: `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. When both models share a provider, one key serves both.
+- A key for the reviewer's provider and one for the judge's provider: `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. When both models share a provider, one key serves both. A [local model](#local-models) takes any value that is not empty.
 - For a `chatgpt` model, a sign-in in place of the key; see [ChatGPT plan](/docs/chatgpt-plan/).
 
 The command checks the key and the endpoint of both models before it calls either one. When one is missing or not trusted, it stops with a usage error:
 
 ```text
-kerpeten review: the reviewer API key is missing; set ANTHROPIC_API_KEY
+kerpeten review: the reviewer API key is missing; set OPENROUTER_API_KEY
 ```
 
 ## Models
 
 | Field | What it is |
 | --- | --- |
-| `provider` | `anthropic`, `openai`, `openrouter` or `chatgpt` |
+| `provider` | `openrouter`, `anthropic`, `openai` or `chatgpt`. A [local model](#local-models) uses `openai` |
 | `model` | The model id as the provider writes it |
 | `max_output_tokens` | Optional, 1-1000000 |
 | `effort` | Optional, `low`, `medium` or `high`. A `chatgpt` model also takes `xhigh` and `max` |
@@ -141,7 +144,7 @@ A model of `anthropic`, `openai` or `openrouter` can send its requests to anothe
 
 | Setting | Rule |
 | --- | --- |
-| `base_url` | Must start with `https://`. No user or password in it, and at most 2,048 characters |
+| `base_url` | Must start with `https://`. Plain `http://` is allowed only for this machine: `localhost`, `127.0.0.1` or `[::1]`. No user or password in it, and at most 2,048 characters |
 | `api_key_env` | The variable that holds the key for the address. See the rule for its name below |
 | `KERPETEN_TRUSTED_ENDPOINTS` | Lists each pair as `<KEY_NAME>=<base_url>`. Several entries are separated by a comma or a space |
 
@@ -154,6 +157,51 @@ The name in `api_key_env`:
 - matches `^[A-Z][A-Z0-9_]*_API_KEY$`: upper case letters, digits and `_`, starting with a letter and ending in `_API_KEY`,
 - has at most 128 characters,
 - does not start with `CI_`, `GITHUB_`, `GITLAB_`, `GLAB_`, `GH_`, `KERPETEN_`, `ACTIONS_` or `RUNNER_`, so that it cannot name a variable of the pipeline, the platform or Kerpeten.
+
+## Local models
+
+A model server on your own machine works when it speaks the OpenAI API: [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai), the `llama-server` of [llama.cpp](https://github.com/ggml-org/llama.cpp), [vLLM](https://docs.vllm.ai) and others. Nothing leaves your machine and no account is needed. A plain `http://` address is accepted for `localhost`, `127.0.0.1` and `[::1]`; this needs the first release after Kerpeten 0.5.0.
+
+1. Start the server and pull a model. For Ollama:
+
+   ```sh
+   ollama pull qwen3-coder
+   ```
+
+2. Point both models at it with `provider: openai`:
+
+   ```yaml
+   models:
+     reviewer:
+       provider: openai
+       model: qwen3-coder
+       base_url: http://localhost:11434/v1
+       api_key_env: LOCAL_API_KEY
+     judge:
+       provider: openai
+       model: qwen3-coder
+       base_url: http://localhost:11434/v1
+       api_key_env: LOCAL_API_KEY
+   ```
+
+3. Set a key and list the pair as trusted. The server does not check the key, but Kerpeten needs one that is not empty:
+
+   ```sh
+   export LOCAL_API_KEY=local
+   export KERPETEN_TRUSTED_ENDPOINTS=LOCAL_API_KEY=http://localhost:11434/v1
+   ```
+
+| Server | `base_url` |
+| --- | --- |
+| Ollama | `http://localhost:11434/v1` |
+| LM Studio | `http://localhost:1234/v1` |
+| llama.cpp `llama-server` | `http://localhost:8080/v1` |
+| vLLM | `http://localhost:8000/v1` |
+
+- `model` is the name the server knows the model by, for Ollama the name you pulled.
+- The models call tools and must answer in a fixed form, so pick a model that supports tool calls. A small model may give weak findings or fail to answer in that form.
+- The reviewer and the judge can be different: for example a local reviewer and a judge on OpenRouter.
+- A server on another machine needs `https://`, as in [Another endpoint](#another-endpoint).
 
 ## OpenRouter
 

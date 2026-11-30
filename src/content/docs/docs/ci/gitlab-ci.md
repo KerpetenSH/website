@@ -29,7 +29,7 @@ This job needs no token and no `glab`. It names the change with `--base`, so it 
 ## Before the first run
 
 1. Run `kerpeten init` in the repository on your machine and commit the `.kerpeten.yml` it writes. [Getting started](/docs/) shows how.
-2. Add the key of your provider as a variable of the project: **Settings → CI/CD → Variables**, with the key `ANTHROPIC_API_KEY`, **Masked** ticked and **Protect variable** not ticked. A protected variable is only given to pipelines of protected branches, and the branch of a merge request is not one. For another provider use its name: `OPENAI_API_KEY` or `OPENROUTER_API_KEY`.
+2. Add the key of your provider as a variable of the project: **Settings → CI/CD → Variables**, with the key `OPENROUTER_API_KEY`, **Masked** ticked and **Protect variable** not ticked. A protected variable is only given to pipelines of protected branches, and the branch of a merge request is not one. For another provider use its name: `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`.
 
 ## What each part is for
 
