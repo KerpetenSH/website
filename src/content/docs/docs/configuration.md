@@ -65,6 +65,7 @@ An answer may be at most 1,000 characters. A longer one is refused with `The ans
 | [`comment_language`](#comment-language) | The language of the findings | `en` |
 | [`ignore`](#skipped-files) | More changed files to leave out of the diff | Only the built-in rules apply |
 | [`include`](#skipped-files) | Changed files that are always reviewed | None |
+| [`tests`](#test-files) | More changed files that are tests | Only the built-in patterns apply |
 | [`limits`](#limits) | Tool calls, time and line comments | No tool call limit, 60 minutes, 10 line comments |
 | [`scoring`](#scoring) | The points behind the score of a finding | See [Scoring](#scoring) |
 | [`thresholds`](#thresholds) | The scores for the actions `inline` and `summary` | 60 and 30 |
@@ -284,6 +285,35 @@ How a pattern is read:
 A review [lists every skipped file](/docs/reviewing/#skipped-files) with its rule.
 
 > **Upgrading from 0.3.0:** `ignore` used to replace a default of two patterns. Now it adds to the built-in rules, so `ignore: []` no longer means "review everything". Write `include: ["**"]` for that.
+
+## Test files
+
+Kerpeten keeps test files apart from code. When it splits a large diff into groups, test files go into groups of their own. These patterns always mark a test file:
+
+| Kind | Patterns |
+| --- | --- |
+| Folders | `test/`, `tests/`, `__tests__/`, `__mocks__/`, `testdata/`, `androidTest/` |
+| Scripts | `*.test.*` and `*.spec.*` for `js`, `jsx`, `mjs`, `cjs`, `ts`, `tsx`, `mts`, `cts` |
+| Go, Python, Ruby, Elixir, Dart, C++ | `*_test.go`, `*_test.py`, `*_test.rb`, `*_test.exs`, `*_test.dart`, `*_test.cc`, `*_test.cpp` |
+| Python | `test_*.py`, `conftest.py` |
+| Ruby | `*_spec.rb` |
+| Java, Kotlin, Scala, C#, Swift, PHP | `*Test` and `*Tests` with the extension of the language, such as `UserServiceTest.java` |
+| Kotlin, Scala, Groovy | `*Spec.kt`, `*Spec.scala`, `*Spec.groovy` |
+
+- The patterns match in any folder.
+- Not in the list: a `spec/` folder, because it often holds API specifications. Add it with `tests` when it holds your tests.
+
+`tests` marks more files as tests:
+
+```yaml
+tests:
+  - "e2e/**"
+  - "spec/**"
+```
+
+- It adds to the built-in patterns and never replaces them.
+- A pattern is read as in [Skipped files](#skipped-files), with the same limits.
+- A skipped file is not reviewed at all, so it is in no group, test or code.
 
 ## Limits
 
