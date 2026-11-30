@@ -288,7 +288,7 @@ A review [lists every skipped file](/docs/reviewing/#skipped-files) with its rul
 
 ## Test files
 
-Kerpeten keeps test files apart from code. When it splits a large diff into groups, test files go into groups of their own. These patterns always mark a test file:
+Kerpeten keeps test files apart from code. When it [splits a diff into parts](/docs/reviewing/#a-large-diff-in-parts), test files go into parts of their own. For now the same reviewer reviews them, after the code parts. These patterns always mark a test file:
 
 | Kind | Patterns |
 | --- | --- |
@@ -321,8 +321,9 @@ All limits are optional:
 
 ```yaml
 limits:
-  max_tool_calls: 40                  # tool calls of the reviewer, 1-1000; left out, there is no limit
-  max_duration_minutes: 60            # time for the reviewer, 1-360; 60 when left out
+  max_tool_calls: 40                  # tool calls of each reviewer session, 1-1000; left out, there is no limit
+  max_duration_minutes: 60            # time for all reviewer sessions together, 1-360; 60 when left out
+  max_reviewer_parallel: 4            # reviewer sessions at the same time, 1-16; 1 runs them one after another
   max_judge_tool_calls: 15            # tool calls per judge call, 1-1000; left out, there is no limit
   max_judge_parallel: 4               # judge calls at the same time, 1-16; 1 runs them one after another
   max_judge_duration_minutes: 60      # time for the whole judge stage, 1-360; 60 when left out
@@ -334,11 +335,21 @@ limits:
 - The judge has its own limits beside the reviewer's, so neither model can spend the other's share.
 - The judge's time starts when the judge stage starts. So the longest run is the reviewer's time plus the judge's.
 
+### Limits of a review in parts
+
+A diff that is [split into parts](/docs/reviewing/#a-large-diff-in-parts) runs one reviewer session per part:
+
+- `max_tool_calls` holds for each session on its own. A review of three parts can make three times as many tool calls.
+- `max_duration_minutes` holds for all sessions together. It counts from the start of the review. A session that would start after the time is up does not start, and its files are listed as not reviewed.
+- `max_reviewer_parallel` is the most sessions that run at the same time. The others wait for a free place. A lower number is slower but puts less load on the provider at once.
+- A diff that is one part runs one session, exactly as before parts existed.
+
 ### When a limit is reached
 
 | What happens | What Kerpeten does |
 | --- | --- |
 | A judge limit ends the judge stage | The review counts as partial. The findings left unjudged keep a `judge_error` |
+| The reviewer's time ends a session of a review in parts, or comes before a session started | The review counts as partial. The files of that part are [listed as not reviewed](/docs/reviewing/#files-that-were-not-reviewed). The findings of every session are kept |
 | A tool call is still running when a model's time is up | Kerpeten stops waiting for it and asks the model for its answer with what it has. The review counts as partial and keeps its findings |
 
 ### Line comments
