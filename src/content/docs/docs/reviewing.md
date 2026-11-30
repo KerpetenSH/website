@@ -902,24 +902,24 @@ judge: PARTIAL (time_budget)
 
 - The reviewer keeps the findings it gave. The judge stage is partial only when its time left a finding unjudged; that finding gets a `judge_error`.
 - A judge call that reaches `max_judge_tool_calls` is asked for its answer with what it has. That does not make the stage partial.
-- When the reviewer gives no answer at all, there is no result: the command ends with exit code 1 and `kerpeten review: the reviewer gave no result (<reason>): <error>`.
+- When the reviewer gives no answer at all, there is no result: the command ends with exit code 1 and `kerpeten review: the reviewer gave no result (<reason>): <error>`, after one line for each [file that was not reviewed](#files-that-were-not-reviewed).
 
 ## A large diff in parts
 
-Kerpeten splits the diff into parts and reviews each part in a session of its own. A part holds at most 100,000 characters of diff, the group budget.
+Kerpeten splits the diff into parts and reviews each part in a session of its own. Parts are filled up to about 100,000 characters of diff, the group budget. The budget is provisional, and it is no hard cap: a single file can be longer.
 
 How the parts are made:
 
 - A file is never split. All of its diff is in one part.
 - Files are filled into parts in folder order, so the files of one folder stand together.
 - [Test files](/docs/configuration/#test-files) go into parts of their own, after the code parts. For now the same reviewer reviews them. So a change of code and tests is at least two parts.
-- A file whose diff alone is longer than the budget gets a part of its own.
+- A file whose diff alone is longer than the budget gets a part of its own, of whatever size. Only the input limit of 400,000 characters [cuts a diff](#a-file-longer-than-the-input-limit).
 - A diff that is one part, such as a small change without test files, runs one session, and that session gets exactly the request a review got before parts existed.
 
 What each session gets:
 
 - the title and description of the pull request, the rule files and the extra context, as a single review does,
-- the list of every changed file, not only those of its part,
+- the list of every changed file, not only those of its part. The list holds at most 2,000 files or 100,000 characters. When it is cut, the session is told that some files of the other parts are not listed, and stderr says so too: `kerpeten review: each reviewer session got 2000 of the 2400 changed files listed; a session did not see the paths of the other parts' files left out of the list`,
 - the diff of its part alone,
 - a note that says which part of how many it is. Its tools still read every file at the head commit.
 
@@ -954,7 +954,7 @@ review: PARTIAL, not reviewed files: 2
 
 | Reason | What happened |
 | --- | --- |
-| `failed` | The session gave no findings, because its model failed or it threw |
+| `failed` | The session gave no result, because its model failed or it threw |
 | `time_budget` | The session ran out of [time](/docs/configuration/#limits-of-a-review-in-parts). Its findings are kept |
 | `model_error` | A model call of the session failed and it answered with what it had. Its findings are kept |
 | `not_started` | The time was up, or the provider refused further requests, before the session could start |
@@ -964,22 +964,24 @@ review: PARTIAL, not reviewed files: 2
 - stderr has one line, also with `--json`: `kerpeten review: 2 changed files were not reviewed; the output lists them`.
 - The summary comment counts the files that were not reviewed, so findings may be missing.
 - The run is not whole, so the [last reviewed commit](#a-later-run) does not move, and the next run reads the same range again.
-- When no session gives findings, there is no result: the command ends with exit code 1, as a single review does.
+- When no session gives a result, the review has no result: the command ends with exit code 1, as a single review does. A session that gives a result with no findings is a result. So one such session and parts that ran out of time make a partial review, not exit code 1.
 - A provider that refuses the plan stops the whole review, as before.
+- A review that ends with exit code 1 prints nothing on stdout. stderr then lists each file that was not reviewed before the error, one line each: `kerpeten review: changed file not reviewed: src/b.ts (part 2: failed)`.
 
 ### A file longer than the input limit
 
 The reviewer reads at most 400,000 characters of a diff. A file whose diff alone is longer gets a part of its own, and its diff is cut there. Nothing more is cut silently:
 
 - The note of the part names the lines of the file, at the head commit, that hold the rest of its changes. It asks the reviewer to read them with `read_file`, page by page, before it finishes.
-- Kerpeten checks which lines the session read. When it read all of them, the file counts as reviewed.
+- Kerpeten checks which lines the session read. When it read all of them whole, the file counts as reviewed.
 - When it did not, the file is listed as not reviewed with `diff_unread`, and the review is partial.
-- `read_file` shows the file as it is at the head commit. Lines the cut part removes are shown nowhere. A cut part that only removes lines, such as most of a deleted file, has nothing to read, so the file is always `diff_unread`.
+- `read_file` cuts a line longer than 2,000 characters and names it in `cut_lines`. Such a line is not read whole, so a file with one in the cut part is `diff_unread`.
+- `read_file` shows the file as it is at the head commit. Lines the cut part removes are shown nowhere. So a cut part that removes lines, such as most of a deleted file or a rewritten file, is always `diff_unread`, however much of the file the session read.
 - The log has one warning for the cut: `reviewer input shortened` with `diff cut at 400000 characters`. A diff that fits is never cut.
 
 ### Parts in JSON
 
-`parts` has one entry per session, in order:
+`parts` has one entry per part, in order. A part whose session never started has an entry too, with `status` `not_started`:
 
 ```json
 {
