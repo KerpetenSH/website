@@ -15,7 +15,7 @@ models:
     model: <model-id>
 ```
 
-- The models can be any you like: a [local model](#local-models), any model on OpenRouter, Anthropic, OpenAI, your [ChatGPT plan](/docs/chatgpt-plan/) or [another endpoint](#another-endpoint).
+- The models can be any you like: a [local model](#local-models), a model on OpenRouter, Anthropic, OpenAI, your [ChatGPT plan](/docs/chatgpt-plan/) or [another endpoint](#another-endpoint). With the default `openrouter.zdr: true`, only OpenRouter models that have an endpoint with zero data retention run; see [OpenRouter](#openrouter).
 - [`kerpeten init`](#kerpeten-init) writes the file for you from a few questions, or you write it by hand. `init` never changes a `.kerpeten.yml` that is already there.
 - Commit the file, so that everyone on the project reviews with the same settings.
 - The file may be at most 1,048,576 bytes (1 MiB).
@@ -116,6 +116,21 @@ When the final answer of the reviewer or the judge comes back empty or does not 
 - a reviewer without an answer ends the review with an error,
 - a judge without an answer leaves a `judge_error` on that finding.
 
+On a ChatGPT plan and on OpenAI's own endpoint, a model that stops calling tools by itself, not at a limit or an error, can give its answer in that last step. When that text fits the form, it is the answer and no final request is sent. When it does not fit, the final request is sent as above.
+
+### The prompt cache
+
+Each reviewer session and each judge call sends its requests so that the provider can read the repeated start of the prompt from its cache:
+
+| Provider | What the requests carry |
+| --- | --- |
+| `chatgpt` | The session's own cache key and session headers on every request, and the answer's form on every step |
+| `openai` on OpenAI's own endpoint | GPT-5.6 and later: a cache breakpoint after the system message, so parallel sessions share it. Earlier models: the session's own cache key on every request. The answer's form on every step |
+| `openrouter` | The session's id in the `x-session-id` header on every request, so that OpenRouter keeps the session on one upstream provider. On OpenRouter's own endpoint, at most one cache mark per tool message |
+| `openai` behind another `base_url` | Nothing for the cache |
+
+The usage lines show `cache read` and `cache write` when the provider reports them; see [Usage](/docs/reviewing/#usage).
+
 ## Another endpoint
 
 A model of `anthropic`, `openai` or `openrouter` can send its requests to another address that speaks the same API.
@@ -161,7 +176,7 @@ The name in `api_key_env`:
 
 ## Local models
 
-A model server on your own machine works when it speaks the OpenAI API: [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai), the `llama-server` of [llama.cpp](https://github.com/ggml-org/llama.cpp), [vLLM](https://docs.vllm.ai) and others. Nothing leaves your machine and no account is needed. A plain `http://` address is accepted for `localhost`, `127.0.0.1` and `[::1]`; this needs the first release after Kerpeten 0.5.0.
+A model server on your own machine works when it speaks the OpenAI API: [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai), the `llama-server` of [llama.cpp](https://github.com/ggml-org/llama.cpp), [vLLM](https://docs.vllm.ai) and others. No account is needed. When the reviewer and the judge are both local, no model request leaves your machine; with a remote judge, the findings and the code the judge reads go to that judge. A review that writes its comments to a pull request or merge request still sends them to GitHub or GitLab; `--dry-run` writes nothing. A plain `http://` address is accepted for `localhost`, `127.0.0.1` and `[::1]`; this needs Kerpeten 0.6.0 or later.
 
 1. Start the server and pull a model. For Ollama:
 

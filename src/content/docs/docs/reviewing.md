@@ -862,6 +862,8 @@ A finding the judge could not judge has the keys of the reviewer, then `judge_er
 }
 ```
 
+`judge_error` starts with its reason, such as `time_budget` or `model_error`. [Limits that end a review early](#limits-that-end-a-review-early) tells when the judge leaves one.
+
 One entry of `usage`:
 
 ```json
@@ -902,6 +904,7 @@ judge: PARTIAL (time_budget)
 
 - The reviewer keeps the findings it gave. The judge stage is partial only when its time left a finding unjudged; that finding gets a `judge_error`.
 - A judge call that reaches `max_judge_tool_calls` is asked for its answer with what it has. That does not make the stage partial.
+- A judge call whose model step failed gives no verdict, also when its final call still answered: that answer was not made with the checks a verdict needs. The finding gets `judge_error: "model_error: the judge's model step failed: <error>"` and `stored`, so it gets no line comment. That does not make the stage partial.
 - When the reviewer gives no answer at all, there is no result: the command ends with exit code 1 and `kerpeten review: the reviewer gave no result (<reason>): <error>`, after one line for each [file that was not reviewed](#files-that-were-not-reviewed).
 
 ## A large diff in parts
