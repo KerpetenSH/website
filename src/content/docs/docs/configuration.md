@@ -176,7 +176,7 @@ The name in `api_key_env`:
 
 ## Local models
 
-A model server on your own machine works when it speaks the OpenAI API: [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai), the `llama-server` of [llama.cpp](https://github.com/ggml-org/llama.cpp), [vLLM](https://docs.vllm.ai) and others. No account is needed. When the reviewer and the judge are both local, nothing leaves your machine; with a remote judge, the findings and the code the judge reads go to that judge. A plain `http://` address is accepted for `localhost`, `127.0.0.1` and `[::1]`; this needs Kerpeten 0.6.0 or later.
+A model server on your own machine works when it speaks the OpenAI API: [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai), the `llama-server` of [llama.cpp](https://github.com/ggml-org/llama.cpp), [vLLM](https://docs.vllm.ai) and others. No account is needed. When the reviewer and the judge are both local, no model request leaves your machine; with a remote judge, the findings and the code the judge reads go to that judge. A review that writes its comments to a pull request or merge request still sends them to GitHub or GitLab; `--dry-run` writes nothing. A plain `http://` address is accepted for `localhost`, `127.0.0.1` and `[::1]`; this needs Kerpeten 0.6.0 or later.
 
 1. Start the server and pull a model. For Ollama:
 
