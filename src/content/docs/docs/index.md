@@ -28,13 +28,13 @@ The models are yours to pick: a [local model](/docs/configuration/#local-models)
 
    `init` asks for the provider and the model of the reviewer and of the judge, and for the comment language. It writes `.kerpeten.yml` to the root of the repository and tells you what is still missing: ripgrep, a key or a sign-in. [kerpeten init](/docs/configuration/#kerpeten-init) has the details.
 
-3. Set the key of your provider, with your key in the place of `<your key>`. For OpenRouter:
+3. Set the key of each provider you picked, with your key in the place of `<your key>`. For OpenRouter:
 
    ```sh
    export OPENROUTER_API_KEY="<your key>"
    ```
 
-   For a ChatGPT plan, run `kerpeten auth login` instead. A [local model](/docs/configuration/#local-models) needs no account and no paid key.
+   Anthropic needs `ANTHROPIC_API_KEY` and OpenAI `OPENAI_API_KEY`, as [Models](#models) lists. For a ChatGPT plan, run `kerpeten auth login` instead. A [local model](/docs/configuration/#local-models) needs no account and no paid key.
 
 4. Commit your work, then run the review from inside the repository:
 
