@@ -83,10 +83,19 @@ const llm = AiSdkAdapter.fromSettings({
 
 So a model server on your machine works too, such as Ollama, LM Studio or llama.cpp. For Ollama, `baseUrl` is `http://localhost:11434/v1` and `model` is the name you pulled. The server does not check the key, but `fromSettings` needs one that is not empty.
 
+On OpenAI's own address, also when `baseUrl` is set to it:
+
+- A GPT-5.6 or later model gets a cache breakpoint at the end of the system message, so parallel sessions that share the instructions and the tools read them from the cache. It sends no `prompt_cache_key`.
+- An earlier model, or a name that is no `gpt-` name, sends the session's id as `prompt_cache_key` on every request of the session.
+- Every tool step sends the final answer's format; see [How the adapter runs a session](#how-the-adapter-runs-a-session).
+
+Another `baseUrl` gets none of these.
+
 ### OpenRouter
 
 - `zdr: true` asks for zero data retention. It is sent only on OpenRouter's own address, not with a `baseUrl`.
-- It marks the prompt for the cache, also only on its own address.
+- It marks the prompt for the cache, also only on its own address. A tool message carries one mark, on its last tool result, so a step with several tool calls stays within Anthropic's limit of four marks.
+- Every request of a session carries the session's id in the `x-session-id` header, also with a `baseUrl`. OpenRouter then keeps the session on one upstream provider from the first request on, so the next requests read the cache the first one wrote.
 - It has no `max` effort. `effort: "max"` throws; the highest is `xhigh`.
 
 ### Effort
@@ -129,6 +138,8 @@ What it does differently from the other adapters:
 - It leaves out the output token limit and the sampling settings, which plan usage does not accept. So `maxOutputTokens` has no effect.
 - It sends the instructions as a developer message.
 - It sends the output schema without strict mode.
+- Every request of a session carries the session's id as `prompt_cache_key` and in the `session-id` and `thread-id` headers, as Codex does, so the requests of a session reach the cache it wrote.
+- Every tool step sends the final answer's format; see [How the adapter runs a session](#how-the-adapter-runs-a-session).
 
 ### When plan usage refuses
 
@@ -166,6 +177,8 @@ const llm = new AiSdkAdapter({ model, provider: "openai", modelId: "my-model", m
 | `model` | The language model object. A model id string does not work here. |
 | `provider`, `modelId` | What `llm.provider` and `llm.model` give. `provider` is one of the four provider names. |
 | `maxOutputTokens`, `cache`, `effort`, `maxRetries` | Optional. |
+| `identity` | Optional. A function that turns the id a session makes for itself into the headers and provider options of each of its requests. `fromSettings` sets it from the provider adapter's `sessionIdentity`. |
+| `formatOnEveryCall` | Optional, `false` when left out. Sends the final answer's format on every tool step. `fromSettings` sets it from the provider adapter's `formatOnEveryCall`. |
 
 This is also how a test gives a scripted model.
 
@@ -176,6 +189,8 @@ This is also how a test gives a scripted model.
 - A tool result goes back as JSON, a failed call as an error text.
 - A tool call the model's answer cut off is not run. The model gets one error answer for it.
 - For the final answer the tools stay in the request but the model may not call them, and the answer is asked for as structured output by the schema.
+- When the provider adapter's `formatOnEveryCall` says so, every tool step sends the final answer's format too, so the final call differs from a tool step only by its new messages and its tool choice, and reads the prefix the tool steps cached. This is so for `chatgpt` and for `openai` on OpenAI's own address. The model can still call tools on every step.
+- On those providers, the text the model ends the tool phase with is in the answer's format. The session offers it through `closingAnswer`, and the harness takes it as the answer when it fits the schema; see [The final answer](/docs/harness-kit/harnesses/#the-final-answer).
 - The final answer is tried up to three times when the answer is empty, calls a tool or does not fit the schema. After the third time the outcome is `invalid_output`.
 - An error text is cut at 500 characters.
 
@@ -187,16 +202,33 @@ A program can write its own adapter for a provider or an SDK the kit has none fo
 |---|---|
 | `provider` | The name of the provider, a string. |
 | `model` | The model id, a string. |
-| `start(input)` | Starts a session for one harness run. `input` holds the `instructions`, the `context` and the `tools`. |
+| `start(input)` | Starts a session for one harness run. `input` holds the `instructions`, the `context`, the `tools` and, optionally, `output`, the schema of the final answer. `HarnessBase` fills `output`; an adapter may ignore it. |
 
-A session has two methods, one for each part of a harness run:
+A session has three methods:
 
 | Method | What it does |
 |---|---|
 | `runTools(hooks, signal)` | Runs the tool phase. It hands each tool call to `hooks.runTool`, asks `hooks.shouldStop` after each step whether to end the phase, and reports the token counts of each model call to `hooks.onUsage`. It reports a call it could not run to `hooks.onRefusedCall` or `hooks.onCutOffCall`. |
 | `finalize(request, output, signal)` | Asks for the final answer and reads it by the zod schema `output`. |
+| `closingAnswer(output)` | The text the model ended the tool phase with, checked against `output`: `ok: true` with the `value`, or `ok: false` with the `error`, each with the `usage` of that step. `undefined` when the session has none to offer. |
 
-Both give an outcome and do not throw for a model failure: `ok: false` comes with a `kind` (`model_error`, `aborted`, and for the final answer also `invalid_output`) and the error text.
+`runTools` and `finalize` give an outcome and do not throw for a model failure: `ok: false` comes with a `kind` (`model_error`, `aborted`, and for the final answer also `invalid_output`) and the error text.
+
+`closingAnswer` is required:
+
+- A session that never offers a closing answer returns `undefined`.
+- A session that wraps another, for example to record its usage, forwards the call to the session it wraps.
+- `HarnessBase` refuses a session without the method before the first model call: `run` throws `the session of the model client <provider>/<model> has no closingAnswer; a session that wraps another must forward it`.
+
+### A provider adapter of your own
+
+`AiSdkAdapter.fromSettings` takes a `ProviderAdapter` as its second argument, as it takes the `ChatGptAdapter`. Besides the model and the effort options, a provider adapter has these methods, each with a default:
+
+| Method | What it gives | Default |
+|---|---|---|
+| `cacheMarker(settings)` | The provider options that mark a message for the prompt cache. | `undefined`: no marks |
+| `sessionIdentity(sessionId, settings?)` | What every request of one session carries: `headers` and `providerOptions`. `sessionId` stays the same for all requests of the session; `AiSdkAdapter` always passes the `settings`. | `undefined`: nothing |
+| `formatOnEveryCall(settings)` | Whether every tool step sends the final answer's format. Only for an API that keys its cache on the output format and lets the model call tools while a format is set, as the OpenAI Responses API does. | `false` |
 
 The smallest adapter is the scripted one on the [Testing](/docs/harness-kit/testing/#a-scripted-model) page.
 

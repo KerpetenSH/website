@@ -172,9 +172,19 @@ The options of `run`:
 A harness run has two parts.
 
 1. **The tool phase.** The model gets the instructions, the context and the tools. It calls tools, gets the results and goes on until it stops calling tools or a limit ends the phase.
-2. **The final answer.** The harness sends `finalizeRequest` and reads the answer by the `output` schema. This part runs also when a limit ended the tool phase.
+2. **The final answer.** The harness sends `finalizeRequest` and reads the answer by the `output` schema. This part runs also when a limit ended the tool phase. On some providers the model's last step of the tool phase is already the answer; see below.
 
 A harness runs only in a run a workflow started, because the workflow checked the grant of the run against the harness. In any other run, `run` throws before the model is called. A run opened with `test: true` is the exception; see [Testing](/docs/harness-kit/testing/).
+
+### The final answer
+
+The answer comes from a separate final call, which sends `finalizeRequest`, checks the reply against `output`; the kit's adapters try up to three times. One case skips it:
+
+- The provider adapter sends the answer's format on every tool step (`formatOnEveryCall`; the `chatgpt` provider and `openai` on OpenAI's own address).
+- The model ended the tool phase by writing text, not at a limit or a model error.
+- That text, which the session gives through `closingAnswer`, fits `output`.
+
+Then it is the answer, and no final call is made. When the text does not fit, the info line `closing step is no answer` names the error and the final call is made as usual. When the tool phase ended at a limit or a model error, the final call is always made.
 
 ## Limits
 
@@ -253,6 +263,7 @@ With the kit's model adapters, a failure of the model does not make `harness.run
 
 - a call outside a run, or in a run no workflow started,
 - limits that are not valid,
+- a model adapter whose session has no `closingAnswer`, such as a wrapper that does not forward it; see [An adapter of your own](/docs/harness-kit/models/#an-adapter-of-your-own),
 - a run that has failed because a run component could not be built.
 
 ## What a harness logs
@@ -262,8 +273,9 @@ The harness writes to the `log` of its options. It uses `info` and `warn`; `debu
 | Level | Message | When |
 |---|---|---|
 | `info` | `tool call` | After each tool call, with the tool, a short form of the input and whether it went well. |
-| `info` | `model step` | After each model step, with its time and token counts. |
-| `info` | `final answer` | After the final answer, with its time, the number of tries and the token counts. |
+| `info` | `model step` | After each model step, with its time and token counts, `cache_read_tokens` and `cache_write_tokens` among them. |
+| `info` | `closing step is no answer` | The text the model ended the tool phase with did not fit `output`, with the error. The final call follows. |
+| `info` | `final answer` | After the final answer, with its `source`, its time, the number of tries and the token counts, `cache_read_tokens` and `cache_write_tokens` among them. `source` is `closing_step` or `final_call`. For `closing_step`, `attempts` is 1 and the counts are those of the closing step, which the run's usage counts once, as a model step. |
 | `warn` | `tool call timed out` | A tool call had not ended at the step deadline. |
 | `warn` | `tool call refused` | The model wrote a call that could not be run. |
 | `warn` | `tool call cut off` | The model's answer ended in the middle of a call. |

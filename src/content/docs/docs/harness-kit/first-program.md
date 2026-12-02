@@ -134,7 +134,7 @@ A harness is a model with tools on one request.
 - It lists its tools and every permission those tools use.
 - Its two type arguments are the request, here the path, and the answer.
 - With the kit's model adapters, `instructions` is the system text and `context` is the first user message.
-- After the model has stopped calling tools, the harness sends `finalizeRequest` and reads the answer by the `output` schema.
+- After the model has stopped calling tools, the harness sends `finalizeRequest` and reads the answer by the `output` schema. On some providers the model's last text is already the answer and no request is sent; see [The final answer](/docs/harness-kit/harnesses/#the-final-answer).
 
 `SummaryHarness.ts`
 

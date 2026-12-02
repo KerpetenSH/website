@@ -49,7 +49,7 @@ import { AnthropicAdapter } from "@kerpetensh/harness-kit/ai-sdk";
 
 `check` refuses a copy of the kit in the repository and an import by a path into the package.
 
-Kerpeten needs version 0.2.0 or later. It gives the text of a comment to `gh` and to `glab` on standard input, which the kit can do from that version on.
+Kerpeten 0.7.1 uses version 0.5.0 and needs 0.4.0 or later. It gives the text of a comment to `gh` and to `glab` on standard input, which the kit can do from 0.2.0 on, and its judge wraps each model session and forwards `closingAnswer`, which came with 0.4.0.
 
 ## Tests and the platform
 

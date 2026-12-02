@@ -86,12 +86,14 @@ export class ScriptedLlm implements LlmAdapter {
         return { ok: true, steps: 1 };
       },
       finalize: async (_request, output) => ({ ok: true, value: output.parse(this.answer), usage: [] }),
+      closingAnswer: async () => undefined,
     };
   }
 }
 ```
 
 - It needs none of the model packages.
+- `closingAnswer` gives `undefined`, so the harness always asks `finalize` for the answer. A session must have the method; without it `run` throws before the first model call.
 - It skips what a real adapter does, such as the check of a call against the schema before the tool runs. The tool's own check still runs.
 
 ## A test run
