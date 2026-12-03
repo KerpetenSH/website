@@ -53,6 +53,7 @@ Each part is a class with a decorator. The container builds the parts, and the k
 | [Runs and permissions](/docs/harness-kit/runs/) | A workflow opens a run. In a run, a tool gets a capability only when the permission group of the run gives the capability's permission. |
 | [Workflows, commands and the CLI](/docs/harness-kit/workflows/) | Flow steps over a typed state: the compiler checks that each flow step finds the fields it reads. Commands, the command line and exit codes. |
 | [Tools, harnesses and contexts](/docs/harness-kit/harnesses/) | How a tool fails and how a harness runs. A run has two deadlines and can have a tool call limit. A run that a limit cuts short still asks the model for its final answer, and the result says why it stopped. |
+| [Skills](/docs/harness-kit/skills/) | Skills in the Agent Skills format: a source for each place they come from, and a library that lists them for the model, reads a file once and checks it against its listing. |
 | [Models](/docs/harness-kit/models/) | The second entry point, with adapters for Anthropic, OpenAI, OpenRouter and a ChatGPT plan through the [AI SDK](https://ai-sdk.dev). |
 | [Starting programs](/docs/harness-kit/processes/) | `ProcessCapability`, `collect`, `stream`, standard input and the time limit. |
 | [Testing](/docs/harness-kit/testing/) | Test runs, doubles and a scripted model. |
