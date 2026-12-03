@@ -704,13 +704,14 @@ With this file, a defect in `migrations/002_orders.ts` is not reported, and an e
 ```
 
 - **It takes the place of the rule files.** When `REVIEW.md` is there, `AGENTS.md` and `CLAUDE.md` are not read. Put the code rules the reviewer should check into `REVIEW.md`.
-- **Which file.** The `REVIEW.md` in the repository root, tracked at `HEAD`. An untracked one, or one in a folder, is not used.
+- **Which file.** The `REVIEW.md` in the repository root of the branch the change goes into: the commit of `--base`, or the base commit of the pull request. It is never read from the change itself.
+- **A pull request cannot change its own instructions.** A change that adds, edits or removes `REVIEW.md` is reviewed with the file of the base branch, and the new file is in force once it is merged. The log warns: `"review instructions of the change are not in force" file=REVIEW.md base=<commit>`. The reviewer sees the edit in the diff and reviews it like any other file.
 - **Who gets it.** The reviewer gets the text in its message on every run, and in every part of a review that is [split into parts](#a-large-diff-in-parts). The judge does not: it reads the lines a finding cites with its tools.
 - **What it can change.** What the reviewer reports. It cannot change the score, the priority or the action of a finding: those come from [what the judge marks](#what-the-judge-marks). It cannot change the reviewer's tools or the form of its findings either.
 - **Long files.** A `REVIEW.md` longer than 40,000 characters is cut, and the cut is reported on stderr.
-- **A file that cannot be read.** A `REVIEW.md` that is not UTF-8 text, is too large to read, or links out of the repository stops the review with exit code 2 before any model call. Kerpeten does not go on without it and does not fall back to the rule files.
-- **In the log.** `"review instructions read" file=REVIEW.md chars=<n>`.
-- **A pull request can change it.** The file is read at the head commit, like `.kerpeten.yml`, so a pull request that edits `REVIEW.md` is reviewed by its own version.
+- **A file that cannot be read.** A `REVIEW.md` on the base branch that is not a regular file (a link, a submodule), is not UTF-8 text or is too large to read stops the review with exit code 2 before any model call. Kerpeten does not go on without it and does not fall back to the rule files.
+- **In the log.** `"review instructions read" file=REVIEW.md base=<commit> chars=<n>`.
+- **Known limit.** The judge's tools read the head commit. When a change edits `REVIEW.md` and also breaks one of its rules, the line a finding cites can stand elsewhere in the head's file.
 
 ## The judge
 
