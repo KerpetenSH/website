@@ -127,8 +127,8 @@ The flags of `review`:
 `kerpeten self-check` prints one line per prompt and one for the round trip:
 
 ```text
-self-check: reviewer prompt v4 embedded, sha256 <hash>
-self-check: judge prompt v5 embedded, sha256 <hash>
+self-check: reviewer prompt v6 embedded, sha256 <hash>
+self-check: judge prompt v6 embedded, sha256 <hash>
 self-check: model SDK round trip passed: tool call, tool result and structured output
 ```
 

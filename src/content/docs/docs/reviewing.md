@@ -915,7 +915,7 @@ How the parts are made:
 
 - A file is never split. All of its diff is in one part.
 - Files are filled into parts in folder order, so the files of one folder stand together.
-- [Test files](/docs/configuration/#test-files) go into parts of their own, after the code parts. For now the same reviewer reviews them. So a change of code and tests is at least two parts.
+- [Test files](/docs/configuration/#test-files) go into parts of their own, after the code parts. The same reviewer reviews them, and [reports a test that checks nothing](/docs/configuration/#test-files). So a change of code and tests is at least two parts.
 - A file whose diff alone is longer than the budget gets a part of its own, of whatever size. Only the input limit of 400,000 characters [cuts a diff](#a-file-longer-than-the-input-limit).
 - A diff that is one part, such as a small change without test files, runs one session, and that session gets exactly the request a review got before parts existed.
 

@@ -303,7 +303,11 @@ A review [lists every skipped file](/docs/reviewing/#skipped-files) with its rul
 
 ## Test files
 
-Kerpeten keeps test files apart from code. When it [splits a diff into parts](/docs/reviewing/#a-large-diff-in-parts), test files go into parts of their own. For now the same reviewer reviews them, after the code parts. These patterns always mark a test file:
+Kerpeten keeps test files apart from code. When it [splits a diff into parts](/docs/reviewing/#a-large-diff-in-parts), test files go into parts of their own. The same reviewer reviews them, after the code parts.
+
+The reviewer reads changed test code like any other code, wherever it stands: in a test file, or beside the code as in Rust or Zig. A test with an assertion that cannot fail, or a test that never checks what its name says, is a finding of the category `bug`. A test that could be stricter or cover more cases is not reported, and neither is a missing test.
+
+These patterns always mark a test file:
 
 | Kind | Patterns |
 | --- | --- |
