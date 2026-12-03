@@ -104,7 +104,7 @@ A program builds one `SkillLibrary` for a run and opens it before the first mode
 
 - its path is not made of letters, digits, `.`, `_` and `-` with `/` between the parts,
 - it has no name, no description or no `SKILL.md`,
-- a file path leaves the skill, or a file is listed twice,
+- a file path leaves the skill (`..`, a leading `/`, a backslash, a drive letter), or a file is listed twice,
 - it has more than 512 files or more than 16 MiB.
 
 ## The list for the model
@@ -166,7 +166,7 @@ export class ReadSkillTool {
 
 What a read does:
 
-- **Once a file.** The library takes a file from its source on the first request and keeps it for the run.
+- **Once a file.** The library takes a file from its source on the first request and keeps a copy of its own for the run. Every caller gets a copy too, so nothing can change the bytes after their check.
 - **Only the listing.** A skill id that is not in the list, or a file that is not in the skill's listing, is refused before any source is asked. The error names the skill's files.
 - **The check.** The bytes must have the listed size and, when the listing gave one, the listed digest. A `SKILL.md` must still have the name and description it was listed with.
 - **A failed check closes the skill.** No file of that skill is given for the rest of the run, also the ones that were read before.
@@ -174,7 +174,7 @@ What a read does:
 
 ## Limits
 
-Give other limits when you build the library. What you leave out keeps its default.
+Give other limits when you build the library. What you leave out keeps its default. A limit is a whole number from 0 up; anything else is refused when the library is built.
 
 ```ts
 new SkillLibrary({ sources, limits: { maxListed: 20 } });
