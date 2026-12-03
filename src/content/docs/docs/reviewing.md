@@ -704,7 +704,7 @@ With this file, a defect in `migrations/002_orders.ts` is not reported, and an e
 ```
 
 - **It takes the place of the rule files.** When `REVIEW.md` is there, `AGENTS.md` and `CLAUDE.md` are not read. Put the code rules the reviewer should check into `REVIEW.md`.
-- **Which file.** The `REVIEW.md` in the repository root of the branch the change goes into: the commit of `--base`, or the base commit of the pull request. It is never read from the change itself.
+- **Which file.** The `REVIEW.md` in the repository root of the branch the change goes into: the commit of `--base`, or the base commit of the pull request. On GitLab that is the commit where the merge request left its target branch, so a `REVIEW.md` that the target branch got later counts after a rebase. It is never read from the change itself.
 - **A pull request cannot change its own instructions.** A change that adds, edits or removes `REVIEW.md` is reviewed with the file of the base branch, and the new file is in force once it is merged. The log warns: `"review instructions of the change are not in force" file=REVIEW.md base=<commit>`. The reviewer sees the edit in the diff and reviews it like any other file.
 - **Who gets it.** The reviewer gets the text in its message on every run, and in every part of a review that is [split into parts](#a-large-diff-in-parts). The judge does not: it reads the lines a finding cites with its tools.
 - **What it can change.** What the reviewer reports. It cannot change the score, the priority or the action of a finding: those come from [what the judge marks](#what-the-judge-marks). It cannot change the reviewer's tools or the form of its findings either.
