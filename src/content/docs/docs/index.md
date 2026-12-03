@@ -94,7 +94,7 @@ A model of `anthropic`, `openai` or `openrouter` can also send its requests to [
 ## How it works
 
 1. **Change.** Kerpeten takes the diff between the base and `HEAD`.
-2. **Reviewer.** The reviewer model reads the diff and the rule files, looks into the repository with its read-only tools and reports findings. A large diff is [split into parts](/docs/reviewing/#a-large-diff-in-parts), each reviewed in a session of its own.
+2. **Reviewer.** The reviewer model reads the diff and the project's [`REVIEW.md`](/docs/reviewing/#reviewmd) or rule files, looks into the repository with its read-only tools and reports findings. A large diff is [split into parts](/docs/reviewing/#a-large-diff-in-parts), each reviewed in a session of its own.
 3. **Filter.** Findings that point to a file or to lines that do not exist are dropped, and so are findings that repeat one of an earlier part.
 4. **Judge.** Each finding goes to the judge model in its own call. The judge checks it against the code and labels it `verified`, `unverified` or `refuted`.
 5. **Scorer.** The labels become a score from 0 to 100. The score decides what happens to the finding: a comment on its line, a line in the summary, or nothing.
@@ -127,8 +127,8 @@ The flags of `review`:
 `kerpeten self-check` prints one line per prompt and one for the round trip:
 
 ```text
-self-check: reviewer prompt v6 embedded, sha256 <hash>
-self-check: judge prompt v6 embedded, sha256 <hash>
+self-check: reviewer prompt v7 embedded, sha256 <hash>
+self-check: judge prompt v7 embedded, sha256 <hash>
 self-check: model SDK round trip passed: tool call, tool result and structured output
 ```
 
