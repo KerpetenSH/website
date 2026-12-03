@@ -680,6 +680,37 @@ A change that breaks a rule in your `AGENTS.md` or `CLAUDE.md` is a finding with
 - **The same text twice.** When both files have the same text, as when `CLAUDE.md` links to `AGENTS.md`, it is sent once.
 - **Long files.** A rule file longer than 40,000 characters is cut, and the cut is reported on stderr like a cut diff.
 - **Rules that are ignored.** Rules about how a person or an agent should work, such as which commands to run, are not code rules.
+- **With a `REVIEW.md`.** The rule files are not read. See [REVIEW.md](#reviewmd).
+
+## REVIEW.md
+
+A `REVIEW.md` in the repository root tells Kerpeten how this project wants to be reviewed: what to look at, what to leave out and what to report always. It can also hold rules for the code.
+
+```md
+# Review instructions
+
+- Do not report anything in files under `migrations/`. They are written once and never run again.
+- Every exported function has an explicit return type.
+```
+
+With this file, a defect in `migrations/002_orders.ts` is not reported, and an exported function without a return type is a `convention` finding whose evidence cites the line of `REVIEW.md`:
+
+```text
+- src/math.ts:5-5 [convention] The exported `average` function lacks an explicit return type.
+  verdict verified, impact cosmetic, trigger n/a, fix_effort n/a, origin introduced, priority P2, score 45, action summary
+  fix Declare `number` as the return type of `average`.
+  evidence REVIEW.md:4: Every exported function must have an explicit return type.
+  evidence src/math.ts:5: The exported declaration has no return type annotation.
+```
+
+- **It takes the place of the rule files.** When `REVIEW.md` is there, `AGENTS.md` and `CLAUDE.md` are not read. Put the code rules the reviewer should check into `REVIEW.md`.
+- **Which file.** The `REVIEW.md` in the repository root, tracked at `HEAD`. An untracked one, or one in a folder, is not used.
+- **Who gets it.** The reviewer gets the text in its message on every run, and in every part of a review that is [split into parts](#a-large-diff-in-parts). The judge does not: it reads the lines a finding cites with its tools.
+- **What it can change.** What the reviewer reports. It cannot change the score, the priority or the action of a finding: those come from [what the judge marks](#what-the-judge-marks). It cannot change the reviewer's tools or the form of its findings either.
+- **Long files.** A `REVIEW.md` longer than 40,000 characters is cut, and the cut is reported on stderr.
+- **A file that cannot be read.** A `REVIEW.md` that is not UTF-8 text, is too large to read, or links out of the repository stops the review with exit code 2 before any model call. Kerpeten does not go on without it and does not fall back to the rule files.
+- **In the log.** `"review instructions read" file=REVIEW.md chars=<n>`.
+- **A pull request can change it.** The file is read at the head commit, like `.kerpeten.yml`, so a pull request that edits `REVIEW.md` is reviewed by its own version.
 
 ## The judge
 

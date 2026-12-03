@@ -28,7 +28,7 @@ This comes after [fingerprints](#findings-and-fingerprints). Reviewers that run 
 
 ### Review skills
 
-**Today:** besides the change, the reviewer reads [rule files](/docs/reviewing/#rule-files) (`AGENTS.md` or `CLAUDE.md`) and [extra context](/docs/reviewing/#extra-context). It reads no skills.
+**Today:** besides the change, the reviewer reads the project's [`REVIEW.md`](/docs/reviewing/#reviewmd), or without one its [rule files](/docs/reviewing/#rule-files) (`AGENTS.md` or `CLAUDE.md`), and [extra context](/docs/reviewing/#extra-context). It reads no skills.
 
 **Planned:** Kerpeten reads review skills: instructions that teach the reviewer how to review a kind of code, a framework or the rules of a team. A skill can come from two places:
 
