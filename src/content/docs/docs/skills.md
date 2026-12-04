@@ -134,4 +134,4 @@ The log says how many skills were listed: `"skills listed" command=review skills
 | Who gets the text | The reviewer, on every run | Nobody; a model reads a skill when the change touches its part |
 | Good for | Rules that hold everywhere | Rules of one folder, one framework or one kind of code |
 
-A skill that an agent already uses to write the code can serve the review too: point `skills.paths` at its folder.
+A skill that an agent already uses to write the code can serve the review too. Add the folder that holds the skill's folder to `skills.paths`: `.claude/skills` for a skill at `.claude/skills/billing-code/SKILL.md`.
