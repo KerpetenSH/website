@@ -20,11 +20,25 @@ models:
 - Commit the file, so that everyone on the project reviews with the same settings.
 - The file may be at most 1,048,576 bytes (1 MiB).
 
-Without the file, a review stops with exit code 2:
+Without the file, a review stops with exit code 2. It names both places it looked in, your working copy and [the base commit](#which-file-a-review-reads):
 
 ```text
 kerpeten review: invalid configuration: /path/to/your-repository/.kerpeten.yml: not found; models.reviewer and models.judge must be configured
+kerpeten review: invalid configuration: <commit>:.kerpeten.yml: not found
 ```
+
+## Which file a review reads
+
+A review reads `.kerpeten.yml` from the branch the change goes into, not from the change: the commit of `--base`, or the base commit of the pull request or merge request. So a pull request cannot weaken its own review: it cannot ignore its own files, raise the thresholds or send a model key to another endpoint.
+
+- **A change that edits the file.** It is reviewed with the file of the base branch, and its settings are in force once it is merged. The log warns `"configuration of the change not in force" file=.kerpeten.yml base=<commit>`, the [summary comment](/docs/reviewing/#the-summary-comment) says so, and [`config.change_differs`](/docs/reviewing/#json) is `true` in the JSON output.
+- **A base branch without the file.** When that commit has no `.kerpeten.yml`, or one that cannot be used (not valid, not UTF-8 or larger than 1 MiB), the review takes the file of your working copy. The first pull request that adds the file needs that. The log warns `"configuration taken from the change" file=.kerpeten.yml base=<commit> reason=<why>`, and the summary comment says so.
+- **The same settings in other words.** A change that only reorders or reformats the file changes no setting, and nothing is said.
+- **`platform` is the one exception.** The [`platform`](#platform) key is read from your working copy, because the pull request is read before its base commit is known. A wrong value there makes the review fail; it cannot make it weaker.
+- **Trying a setting.** A setting you change in your working copy is not in force while the base branch has a usable file. Merge the change of `.kerpeten.yml` first.
+- **Which commit.** The same one [`REVIEW.md`](/docs/reviewing/#reviewmd) is read from. For a pull request it is the commit the platform names as the base, which can be older than the last commit of the base branch.
+- **A repository git cannot read.** When git cannot read the base commit, the review stops with exit code 1. It does not take the file of the change for that.
+- **In the log.** The `"review started"` line has `config_from=base` or `config_from=change`.
 
 ## kerpeten init
 
