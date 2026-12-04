@@ -10,7 +10,16 @@ export const DOC_SECTIONS: readonly DocSection[] = [
     label: "Kerpeten",
     summary:
       "The command line tool. It reviews your branch, or a pull request or merge request, and prints the findings. On a GitHub pull request or a GitLab merge request it writes them as comments.",
-    pages: ["docs", "docs/reviewing", "docs/configuration", "docs/chatgpt-plan", "docs/judge-measurement", "docs/development", "docs/roadmap"],
+    pages: [
+      "docs",
+      "docs/reviewing",
+      "docs/skills",
+      "docs/configuration",
+      "docs/chatgpt-plan",
+      "docs/judge-measurement",
+      "docs/development",
+      "docs/roadmap",
+    ],
   },
   {
     label: "CI/CD",

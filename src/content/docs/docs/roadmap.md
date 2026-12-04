@@ -28,13 +28,13 @@ This comes after [fingerprints](#findings-and-fingerprints). Reviewers that run 
 
 ### Review skills
 
-**Today:** besides the change, the reviewer reads the project's [`REVIEW.md`](/docs/reviewing/#reviewmd), or without one its [rule files](/docs/reviewing/#rule-files) (`AGENTS.md` or `CLAUDE.md`), and [extra context](/docs/reviewing/#extra-context). It reads no skills.
+**Today:** besides the change, the reviewer reads the project's [`REVIEW.md`](/docs/reviewing/#reviewmd), or without one its [rule files](/docs/reviewing/#rule-files) (`AGENTS.md` or `CLAUDE.md`), and [extra context](/docs/reviewing/#extra-context). It also reads the [skills](/docs/skills/) of the repository: a change that breaks a rule of a skill is a finding.
 
-**Planned:** Kerpeten reads review skills: instructions that teach the reviewer how to review a kind of code, a framework or the rules of a team. A skill can come from two places:
+**Planned:** skills from outside the repository, so that a team keeps its rules in one place for all its projects. A skill can then come from two places:
 
 | Source | How it is read |
 | --- | --- |
-| Local | From a folder in the repository or on the machine |
+| Local | From a folder in the repository. This works today |
 | Remote | On demand, over the internet, from a server that speaks the [skill API](#a-standard-skill-api) |
 
 Skills can be added to a project without a change to Kerpeten.
