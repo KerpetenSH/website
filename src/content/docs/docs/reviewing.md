@@ -657,9 +657,9 @@ kerpeten review --dry-run --extra-context - < ticket.txt
 | Flag | Permissions |
 | --- | --- |
 | `--all` | Every permission. The default when neither flag is given |
-| `--read` | `repo:read` and `repo:search`: read and search the files of the repository |
+| `--read` | `repo:read`, `repo:search` and `skills:read`: read and search the files of the repository, and read its [skills](/docs/skills/) |
 
-- Both models list only `repo:read` and `repo:search` for their tools (`read_file`, `list_dir`, `grep`, `glob`). So today both groups give them the same tools.
+- Both models list only `repo:read`, `repo:search` and `skills:read` for their tools (`read_file`, `list_dir`, `grep`, `glob`, `read_skill`). So today both groups give them the same tools.
 - Two at once is a usage error with exit code 2: `kerpeten review: give at most one permission group flag, not --all and --read`.
 - `kerpeten capabilities` lists the groups and the permissions each model lists.
 
@@ -684,6 +684,7 @@ A change that breaks a rule in your `AGENTS.md` or `CLAUDE.md` is a finding with
 - **Long files.** A rule file longer than 40,000 characters is cut, and the cut is reported on stderr like a cut diff.
 - **Rules that are ignored.** Rules about how a person or an agent should work, such as which commands to run, are not code rules.
 - **With a `REVIEW.md`.** The rule files are not read. See [REVIEW.md](#reviewmd).
+- **Rules of one part of the project.** Put them into a [skill](/docs/skills/): the reviewer reads a skill only when the change touches the code it covers.
 
 ## REVIEW.md
 
