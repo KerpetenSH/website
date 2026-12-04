@@ -79,7 +79,7 @@ What `--mr` changes:
 | --- | --- |
 | `gh` or `glab`, signed in to the host of `origin` | `gh auth login --hostname <host>` or `glab auth login --hostname <host>`. A public project on gitlab.com is read without a sign-in. `glab` does not send a `GITLAB_TOKEN` of the environment to a host it does not know, so sign in to that host |
 | The working copy at the last commit of the pull request or merge request | `gh pr checkout <n>` or `glab mr checkout <n>`. `HEAD` at another commit stops the review |
-| The base commit in the local repository | `git fetch origin`. On GitHub the base is the last commit of the branch the pull request goes into. On GitLab it is the commit where the branch of the merge request left that branch |
+| The base commit in the local repository | `git fetch origin`. The base is a commit of the branch the pull request goes into: on GitHub the one the pull request names as its base, on GitLab the last commit of the target branch when the branch of the merge request was last pushed |
 
 ### Which project
 
@@ -118,6 +118,7 @@ platform: gitlab
 
 - Kerpeten does not guess the platform. For a host it does not know, `--mr` without the key stops with an error that asks for the key.
 - The key names the kind of platform only. The host and the project still come from `origin`.
+- The key is read from the `.kerpeten.yml` of your working copy. Every other setting comes from [the base branch](/docs/configuration/#which-file-a-review-reads).
 
 ### The merge request in the output
 
@@ -158,15 +159,16 @@ The order is fixed, so that a review that cannot run costs nothing:
 1. The platform is chosen and the project is read from `origin`.
 2. The tool reads the pull request or merge request of that project.
 3. `HEAD` is checked against its last commit, and the base commit is looked up.
-4. The [`--context-file`](#known-findings) file is read.
-5. The uncommitted changes are checked.
-6. The [`--extra-context`](#extra-context) text is read.
-7. The diff is made.
-8. The comments of the pull request or merge request are read with the same tool.
-9. On GitLab, a run that is to write checks for [draft comments of your own](#on-gitlab).
-10. When a summary comment of Kerpeten is there, the account that runs the review is read, to choose [what a later run reviews](#a-later-run).
+4. The configuration is read [from the base commit](/docs/configuration/#which-file-a-review-reads), and the keys of both models are checked.
+5. The [`--context-file`](#known-findings) file is read.
+6. The uncommitted changes are checked.
+7. The [`--extra-context`](#extra-context) text is read.
+8. The diff is made.
+9. The comments of the pull request or merge request are read with the same tool.
+10. On GitLab, a run that is to write checks for [draft comments of your own](#on-gitlab).
+11. When a summary comment of Kerpeten is there, the account that runs the review is read, to choose [what a later run reviews](#a-later-run).
 
-Before these, the configuration is loaded and the keys of both models are checked. Only then is a model called. The comments are written last, after both models ran.
+Only then is a model called. The comments are written last, after both models ran.
 
 ### Errors
 
@@ -282,6 +284,7 @@ A pull request or merge request has one summary comment. It:
 - lists the findings of the summary, the highest score first, each with its priority in its heading, its place and category below it and a rule before the next one,
 - shows the open question of a finding that is not verified, marked with ❓,
 - says so when the run was not whole, in a note that starts with ⚠️: the review ended early, changed files were [not reviewed](#files-that-were-not-reviewed), a comment could not be written, or the judge could not check a finding,
+- says so, in a note that starts with ⚠️, when the change edits `.kerpeten.yml`, since [its settings are not in force](/docs/configuration/#which-file-a-review-reads), and when the base commit has no usable file, so that the review took the file of the change,
 - has one sentence that says so when the review has nothing to report,
 - ends with a marker of its own, `<!-- kerpeten:summary v1 head=<commit> -->`.
 
@@ -704,7 +707,7 @@ With this file, a defect in `migrations/002_orders.ts` is not reported, and an e
 ```
 
 - **It takes the place of the rule files.** When `REVIEW.md` is there, `AGENTS.md` and `CLAUDE.md` are not read. Put the code rules the reviewer should check into `REVIEW.md`.
-- **Which file.** The `REVIEW.md` in the repository root of the branch the change goes into: the commit of `--base`, or the base commit of the pull request. On GitLab that is the commit where the merge request left its target branch, so a `REVIEW.md` that the target branch got later counts after a rebase. It is never read from the change itself.
+- **Which file.** The `REVIEW.md` in the repository root of the branch the change goes into: the commit of `--base`, or the base commit of the pull request. On GitLab that is the last commit of the target branch when the branch of the merge request was last pushed, so a `REVIEW.md` that the target branch got later counts after the next push. It is never read from the change itself.
 - **A pull request cannot change its own instructions.** A change that adds, edits or removes `REVIEW.md` is reviewed with the file of the base branch, and the new file is in force once it is merged. The log warns: `"review instructions of the change are not in force" file=REVIEW.md base=<commit>`. The reviewer sees the edit in the diff and reviews it like any other file.
 - **Who gets it.** The reviewer gets the text in its message on every run, and in every part of a review that is [split into parts](#a-large-diff-in-parts). The judge does not: it reads the lines a finding cites with its tools.
 - **What it can change.** What the reviewer reports. It cannot change the score, the priority or the action of a finding: those come from [what the judge marks](#what-the-judge-marks). It cannot change the reviewer's tools or the form of its findings either.
@@ -838,6 +841,7 @@ judge tool calls: 22
 | Key | When it is there |
 | --- | --- |
 | [`merge_request`](#the-merge-request-in-the-output) | With `--mr` |
+| [`config`](#the-configuration-in-json) | Always: which `.kerpeten.yml` the review used |
 | [`review_scope`](#a-later-run) | Always: `full` or `incremental` |
 | `reviewed_from_sha` | With `incremental`: the last reviewed commit. When it is the head commit, nothing was new |
 | [`full_fallback_reason`](#when-a-later-run-reviews-everything) | When a later run reviewed the whole pull request |
@@ -911,6 +915,22 @@ One entry of `usage`:
 ```
 
 `cache_read_tokens` and `cache_write_tokens` are there only when the provider reports them. `role` is `reviewer` or `judge`.
+
+### The configuration in JSON
+
+`config` says [which `.kerpeten.yml`](/docs/configuration/#which-file-a-review-reads) the review used:
+
+```json
+"config": {
+  "file": ".kerpeten.yml",
+  "from": "base",
+  "base_commit": "<commit>",
+  "change_differs": true
+}
+```
+
+- `from` is `base` for the file of the base commit, and `change` for the file of the working copy. With `change`, `reason` says why the file of the base commit could not be used.
+- `change_differs` is `true` when the change holds other settings than the base commit. With `from: base` those settings are not in force.
 
 ### Limits that end a review early
 
