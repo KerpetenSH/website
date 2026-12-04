@@ -80,6 +80,7 @@ An answer may be at most 1,000 characters. A longer one is refused with `The ans
 | [`ignore`](#skipped-files) | More changed files to leave out of the diff | Only the built-in rules apply |
 | [`include`](#skipped-files) | Changed files that are always reviewed | None |
 | [`tests`](#test-files) | More changed files that are tests | Only the built-in patterns apply |
+| [`skills`](#skills) | `paths`: the folders that hold the project's [skills](/docs/skills/) | `.kerpeten/skills` |
 | [`limits`](#limits) | Tool calls, time and line comments | No tool call limit, 60 minutes, 10 line comments |
 | [`scoring`](#scoring) | The points behind the score of a finding | See [Scoring](#scoring) |
 | [`thresholds`](#thresholds) | The scores for the actions `inline` and `summary` | 60 and 30 |
@@ -347,6 +348,25 @@ tests:
 - It adds to the built-in patterns and never replaces them.
 - A pattern is read as in [Skipped files](#skipped-files), with the same limits.
 - A skipped file is not reviewed at all, so it is in no group, test or code.
+
+## Skills
+
+`skills.paths` names the folders of the repository that hold your [skills](/docs/skills/):
+
+```yaml
+skills:
+  paths:
+    - .kerpeten/skills
+    - .claude/skills
+```
+
+- **Left out.** The one folder `.kerpeten/skills`.
+- **`paths: []`.** The repository gives no skills.
+- **How many.** At most 10 folders.
+- **How a folder is written.** As a directory from the repository root, with 1 to 512 characters: no `/` at the start or the end, no `.` or `..` part, no backslash, no `~` at the start, no drive letter and no `.git` part. Any other text stops the review with exit code 2.
+- **A folder that does not exist.** It gives no skill and is no error.
+- **The same name twice.** When two folders hold a skill of one name, the skill of the folder that is written first is used.
+- **Which file.** The key is read from [the base commit](#which-file-a-review-reads) like the rest of the file, so a change cannot name other folders for its own review.
 
 ## Limits
 
