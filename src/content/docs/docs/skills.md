@@ -65,6 +65,16 @@ findings: 1
 - **The list has limits.** At most 50 skills or 10,000 characters. The skills that do not fit are left out of the list, and the log says how many: `"reviewer input shortened" note="<n> skills left out"`.
 - **Each read counts.** A `read_skill` call counts toward [`max_tool_calls`](/docs/configuration/#limits) like any other tool call.
 
+## Writing the description
+
+The description is all the model sees of a skill before it decides to read it. A skill whose description does not match the change is not read, and its rules are not checked.
+
+- **Name the code it covers.** The folder, the framework or the kind of code: `src/billing`, "outgoing HTTP requests", "database migrations".
+- **Use the words of the code.** The names that stand in the paths and in the code itself, such as "refund", "amount" and "BillingError".
+- **Say what it rules.** "How errors are thrown, how amounts are held and how billing code logs" tells more than "Billing guidelines".
+- **One part of the project for each skill.** A description that covers everything matches every change, so the skill is read every time.
+- **Keep it to one or two sentences.**
+
 ## What a skill can and cannot do
 
 A skill is data, like a rule file.
