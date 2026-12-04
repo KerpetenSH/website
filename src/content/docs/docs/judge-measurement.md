@@ -35,7 +35,7 @@ One finding counts as **written** when the review would write it to the pull req
 | Input tokens | 588,000 | 818,000 |
 | Output tokens | 7,300 | 9,900 |
 
-The numbers are the mean of 10 runs, with the lowest and the highest run in brackets.
+The numbers are the mean of 10 runs, and for the time the median. The lowest and the highest run stand in brackets.
 
 The two columns do not show what the judge did. The reviewer is the same in both, and its findings change from run to run: in the runs with the judge it happened to give more wrong findings before the judge saw them. The next table looks only at those runs.
 
@@ -125,6 +125,33 @@ A claim got one of three classes:
 | Unclear | The code does it, but the repository documents it as its choice, or a test of the pull request expects exactly that |
 
 The checks were done by Claude agents, not by a person. They did not see which arm a finding came from or what the judge said about it.
+
+## Every run
+
+"Written" is the number of findings the review would write. Real, wrong and unclear count the written ones.
+
+| Run | Findings of the reviewer | Written | Real | Wrong | Unclear | Time | Input tokens |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| without 1 | 5 | 5 | 5 | 0 | 0 | 79 s | 552,665 |
+| without 2 | 10 | 10 | 8 | 1 | 1 | 106 s | 720,617 |
+| without 3 | 7 | 7 | 6 | 0 | 1 | 59 s | 607,247 |
+| without 4 | 9 | 9 | 7 | 0 | 2 | 61 s | 586,458 |
+| without 5 | 8 | 8 | 8 | 0 | 0 | 59 s | 607,410 |
+| without 6 | 6 | 6 | 4 | 2 | 0 | 65 s | 582,140 |
+| without 7 | 7 | 7 | 5 | 2 | 0 | 66 s | 457,440 |
+| without 8 | 6 | 6 | 6 | 0 | 0 | 78 s | 509,933 |
+| without 9 | 6 | 6 | 6 | 0 | 0 | 71 s | 629,470 |
+| without 10 | 7 | 7 | 6 | 0 | 1 | 79 s | 627,104 |
+| with 1 | 7 | 6 | 3 | 3 | 0 | 97 s | 863,226 |
+| with 2 | 9 | 8 | 6 | 0 | 2 | 103 s | 920,847 |
+| with 3 | 8 | 8 | 6 | 1 | 1 | 89 s | 888,841 |
+| with 4 | 4 | 4 | 4 | 0 | 0 | 89 s | 656,415 |
+| with 5 | 6 | 5 | 4 | 0 | 1 | 87 s | 815,355 |
+| with 6 | 6 | 6 | 3 | 1 | 2 | 87 s | 662,693 |
+| with 7 | 8 | 8 | 6 | 1 | 1 | 87 s | 841,904 |
+| with 8 | 8 | 7 | 5 | 2 | 0 | 87 s | 968,370 |
+| with 9 | 7 | 6 | 6 | 0 | 0 | 101 s | 729,744 |
+| with 10 | 9 | 6 | 5 | 1 | 0 | 103 s | 831,564 |
 
 ## Every claim
 
