@@ -67,12 +67,12 @@ findings: 1
 
 ## Writing the description
 
-The description is all the model sees of a skill before it decides to read it. A skill whose description does not match the change is not read, and its rules are not checked.
+Before the model reads a skill it sees only the id of the skill and its description. A skill whose description does not match the change is not read, and its rules are not checked.
 
 - **Name the code it covers.** The folder, the framework or the kind of code: `src/billing`, "outgoing HTTP requests", "database migrations".
 - **Use the words of the code.** The names that stand in the paths and in the code itself, such as "refund", "amount" and "BillingError".
 - **Say what it rules.** "How errors are thrown, how amounts are held and how billing code logs" tells more than "Billing guidelines".
-- **One part of the project for each skill.** A description that covers everything matches every change, so the skill is read every time.
+- **One part of the project for each skill.** A description that covers everything matches every change, so the reviewer reads the skill also where it has nothing to say.
 - **Keep it to one or two sentences.**
 
 ## What a skill can and cannot do
