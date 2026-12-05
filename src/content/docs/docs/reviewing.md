@@ -968,9 +968,9 @@ How the parts are made:
 
 - A file is never split. All of its diff is in one part.
 - Files are filled into parts in folder order, so the files of one folder stand together.
-- [Test files](/docs/configuration/#test-files) go into parts of their own, after the code parts. The same reviewer reviews them, and [reports a test that checks nothing](/docs/configuration/#test-files). So a change of code and tests is at least two parts.
+- A test file is filled in like any other file, in folder order with the code. The reviewer [reports a test that checks nothing](/docs/configuration/#test-code).
 - A file whose diff alone is longer than the budget gets a part of its own, of whatever size. Only the input limit of 400,000 characters [cuts a diff](#a-file-longer-than-the-input-limit).
-- A diff that is one part, such as a small change without test files, runs one session, and that session gets exactly the request a review got before parts existed.
+- A diff that fits one part runs one session, and that session gets exactly the request a review got before parts existed.
 
 What each session gets:
 
@@ -985,13 +985,13 @@ The text output lists the parts when there is more than one, or when a diff was 
 
 ```text
 parts: 3
-  part 1/3 code, 12 files: reviewed
+  part 1/3, 12 files: reviewed
     src/api/orders.ts
     ...
-  part 2/3 code, 1 file, diff cut at 400000 characters: reviewed
+  part 2/3, 1 file, diff cut at 400000 characters: reviewed
     src/generated/schema.ts
-  part 3/3 tests, 4 files: reviewed
-    test/api/orders.test.ts
+  part 3/3, 4 files: reviewed
+    src/web/cart.ts
     ...
 ```
 
@@ -1042,7 +1042,6 @@ The reviewer reads at most 400,000 characters of a diff. A file whose diff alone
 ```json
 {
   "part": 2,
-  "kind": "code",
   "files": ["src/generated/schema.ts"],
   "fit": "over_limit",
   "status": "partial",
@@ -1054,7 +1053,6 @@ The reviewer reads at most 400,000 characters of a diff. A file whose diff alone
 
 | Key | What it is |
 | --- | --- |
-| `kind` | `code` or `tests` |
 | `fit` | `within_budget`, `over_budget` for one file longer than the budget, or `over_limit` for one file longer than the input limit |
 | `status` | `reviewed`, `partial`, `failed` or `not_started` |
 | `reason` | Why a part is not `reviewed`: a limit, an error, or `diff_unread` |

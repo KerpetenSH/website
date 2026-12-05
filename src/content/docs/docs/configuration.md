@@ -79,7 +79,6 @@ An answer may be at most 1,000 characters. A longer one is refused with `The ans
 | [`comment_language`](#comment-language) | The language of the findings | `en` |
 | [`ignore`](#skipped-files) | More changed files to leave out of the diff | Only the built-in rules apply |
 | [`include`](#skipped-files) | Changed files that are always reviewed | None |
-| [`tests`](#test-files) | More changed files that are tests | Only the built-in patterns apply |
 | [`skills`](#skills) | `paths`: the folders that hold the project's [skills](/docs/skills/) | `.kerpeten/skills` |
 | [`limits`](#limits) | Tool calls, time and line comments | No tool call limit, 60 minutes, 10 line comments |
 | [`scoring`](#scoring) | The points behind the score of a finding | See [Scoring](#scoring) |
@@ -316,38 +315,13 @@ A review [lists every skipped file](/docs/reviewing/#skipped-files) with its rul
 
 > **Upgrading from 0.3.0:** `ignore` used to replace a default of two patterns. Now it adds to the built-in rules, so `ignore: []` no longer means "review everything". Write `include: ["**"]` for that.
 
-## Test files
-
-Kerpeten keeps test files apart from code. When it [splits a diff into parts](/docs/reviewing/#a-large-diff-in-parts), test files go into parts of their own. The same reviewer reviews them, after the code parts.
+## Test code
 
 The reviewer reads changed test code like any other code, wherever it stands: in a test file, or beside the code as in Rust or Zig. A test with an assertion that cannot fail, or a test that never checks what its name says, is a finding of the category `bug`. A test that could be stricter or cover more cases is not reported, and neither is a missing test.
 
-These patterns always mark a test file:
+Test files are filled into the [parts](/docs/reviewing/#a-large-diff-in-parts) of a review together with the code, in folder order.
 
-| Kind | Patterns |
-| --- | --- |
-| Folders | `test/`, `tests/`, `__tests__/`, `__mocks__/`, `testdata/`, `androidTest/` |
-| Scripts | `*.test.*` and `*.spec.*` for `js`, `jsx`, `mjs`, `cjs`, `ts`, `tsx`, `mts`, `cts` |
-| Go, Python, Ruby, Elixir, Dart, C++ | `*_test.go`, `*_test.py`, `*_test.rb`, `*_test.exs`, `*_test.dart`, `*_test.cc`, `*_test.cpp` |
-| Python | `test_*.py`, `conftest.py` |
-| Ruby | `*_spec.rb` |
-| Java, Kotlin, Scala, C#, Swift, PHP | `*Test` and `*Tests` with the extension of the language, such as `UserServiceTest.java` |
-| Kotlin, Scala, Groovy | `*Spec.kt`, `*Spec.scala`, `*Spec.groovy` |
-
-- The patterns match in any folder.
-- Not in the list: a `spec/` folder, because it often holds API specifications. Add it with `tests` when it holds your tests.
-
-`tests` marks more files as tests:
-
-```yaml
-tests:
-  - "e2e/**"
-  - "spec/**"
-```
-
-- It adds to the built-in patterns and never replaces them.
-- A pattern is read as in [Skipped files](#skipped-files), with the same limits.
-- A skipped file is not reviewed at all, so it is in no group, test or code.
+> **Upgrading from 0.11.0:** test files used to go into parts of their own, and a `tests` key marked more files as tests. Both are gone. A `.kerpeten.yml` that still has `tests` stops the review: `/tests: this key is no longer read; test files are reviewed in the same parts as the code, so remove the key`.
 
 ## Skills
 
