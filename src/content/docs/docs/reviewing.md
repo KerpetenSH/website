@@ -645,7 +645,7 @@ kerpeten review --dry-run --extra-context - < ticket.txt
 | `title`, `file` | Required in each entry: the title of the finding and its file |
 | `reason` | Optional: why it is not a defect |
 
-- **What the reviewer gets.** One line per entry: the file, the title and, with a `reason`, "marked as not a defect" and the reason. Each of the three is cut to 500 characters and put on one line. The judge does not get them.
+- **What the reviewer and the judge get.** One line per entry: the file, the title and, with a `reason`, "marked as not a defect" and the reason. Each of the three is cut to 500 characters and put on one line. The reviewer does not report them again. For the judge they are context: a finding gets its labels from the code.
 - **How much.** At most 200 entries and 40,000 characters. The rest is left out, and a warning on stderr says how many.
 - **The file.** UTF-8 JSON of at most 5,000,000 bytes. Other keys are ignored.
 - **A bad file** stops the review with exit code 2 before any model is called. The message names the file and the problem: it cannot be read, is too large, is not valid JSON, or is `not a context pack` with the keys that are wrong.
@@ -678,7 +678,7 @@ A change that breaks a rule in your `AGENTS.md` or `CLAUDE.md` is a finding with
 ```
 
 - **Which files.** An `AGENTS.md` or a `CLAUDE.md` in the repository root, tracked at `HEAD`. An untracked rule file is ignored.
-- **Who gets them.** The reviewer gets the text in its message, as data. The judge does not: it reads the rule lines a finding cites with its tools.
+- **Who gets them.** The reviewer and the judge get the text in their message, as data.
 - **Links.** A link that leaves the repository is not read, and that is reported on stderr.
 - **The same text twice.** When both files have the same text, as when `CLAUDE.md` links to `AGENTS.md`, it is sent once.
 - **Long files.** A rule file longer than 40,000 characters is cut, and the cut is reported on stderr like a cut diff.
@@ -710,17 +710,15 @@ With this file, a defect in `migrations/002_orders.ts` is not reported, and an e
 - **It takes the place of the rule files.** When `REVIEW.md` is there, `AGENTS.md` and `CLAUDE.md` are not read. Put the code rules the reviewer should check into `REVIEW.md`.
 - **Which file.** The `REVIEW.md` in the repository root of the branch the change goes into: the commit of `--base`, or the base commit of the pull request. On GitLab that is the last commit of the target branch when the branch of the merge request was last pushed, so a `REVIEW.md` that the target branch got later counts after the next push. It is never read from the change itself.
 - **A pull request cannot change its own instructions.** A change that adds, edits or removes `REVIEW.md` is reviewed with the file of the base branch, and the new file is in force once it is merged. The log warns: `"review instructions of the change are not in force" file=REVIEW.md base=<commit>`. The reviewer sees the edit in the diff and reviews it like any other file.
-- **Who gets it.** The reviewer gets the text in its message on every run, and in every part of a review that is [split into parts](#a-large-diff-in-parts). The judge does not: it reads the lines a finding cites with its tools.
+- **Who gets it.** The reviewer gets the text in its message on every run, and in every part of a review that is [split into parts](#a-large-diff-in-parts). The judge gets the same text with every finding, as data: it cannot change a label.
 - **What it can change.** What the reviewer reports. It cannot change the score, the priority or the action of a finding: those come from [what the judge marks](#what-the-judge-marks). It cannot change the reviewer's tools or the form of its findings either.
 - **Long files.** A `REVIEW.md` can be up to 40,000 characters long. A longer one stops the review with exit code 2 and a message that says how long it is: Kerpeten never cuts it, since a cut would drop instructions without a word. Shorten the file on the base branch.
 - **A file that cannot be read.** A `REVIEW.md` on the base branch that is not a regular file (a link, a submodule), is not UTF-8 text or is too large to read stops the review with exit code 2 before any model call. Kerpeten does not go on without it and does not fall back to the rule files.
 - **In the log.** `"review instructions read" file=REVIEW.md base=<commit> chars=<n>`.
-- **Known limit.** The judge's tools read the head commit. When a change edits `REVIEW.md` and also breaks one of its rules, the line a finding cites can stand elsewhere in the head's file.
-
 ## The judge
 
 1. The candidate filter checks each finding against the files at `HEAD`. It drops a finding that does not point at real lines, and clips a long one. In a [review in parts](#a-large-diff-in-parts) it then drops a finding that repeats one of an earlier part.
-2. Each kept finding goes to the judge in its own call.
+2. Each kept finding goes to the judge in its own call. With the finding the judge gets what the reviewer got about the change: the title and the description, the changed and the skipped files, the diff, the known findings, the rule files or `REVIEW.md`, the list of skills and the extra context. In a [review in parts](#a-large-diff-in-parts) that is the input of the part the finding comes from, and in a [later run](#a-later-run) the diff holds the new commits.
 
 The filter drops a finding for one of these reasons:
 
