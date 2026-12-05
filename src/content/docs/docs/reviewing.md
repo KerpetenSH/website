@@ -645,7 +645,7 @@ kerpeten review --dry-run --extra-context - < ticket.txt
 | `title`, `file` | Required in each entry: the title of the finding and its file |
 | `reason` | Optional: why it is not a defect |
 
-- **What the reviewer gets.** One line per entry: the file, the title and, with a `reason`, "marked as not a defect" and the reason. Each of the three is cut to 500 characters and put on one line. The judge does not get them.
+- **What the reviewer and the judge get.** One line per entry: the file, the title and, with a `reason`, "marked as not a defect" and the reason. Each of the three is cut to 500 characters and put on one line. The reviewer does not report them again. For the judge they are context: a finding gets its labels from the code.
 - **How much.** At most 200 entries and 40,000 characters. The rest is left out, and a warning on stderr says how many.
 - **The file.** UTF-8 JSON of at most 5,000,000 bytes. Other keys are ignored.
 - **A bad file** stops the review with exit code 2 before any model is called. The message names the file and the problem: it cannot be read, is too large, is not valid JSON, or is `not a context pack` with the keys that are wrong.
@@ -678,7 +678,7 @@ A change that breaks a rule in your `AGENTS.md` or `CLAUDE.md` is a finding with
 ```
 
 - **Which files.** An `AGENTS.md` or a `CLAUDE.md` in the repository root, tracked at `HEAD`. An untracked rule file is ignored.
-- **Who gets them.** The reviewer gets the text in its message, as data. The judge does not: it reads the rule lines a finding cites with its tools.
+- **Who gets them.** The reviewer and the judge get the text in their message, as data.
 - **Links.** A link that leaves the repository is not read, and that is reported on stderr.
 - **The same text twice.** When both files have the same text, as when `CLAUDE.md` links to `AGENTS.md`, it is sent once.
 - **Long files.** A rule file longer than 40,000 characters is cut, and the cut is reported on stderr like a cut diff.
@@ -710,17 +710,15 @@ With this file, a defect in `migrations/002_orders.ts` is not reported, and an e
 - **It takes the place of the rule files.** When `REVIEW.md` is there, `AGENTS.md` and `CLAUDE.md` are not read. Put the code rules the reviewer should check into `REVIEW.md`.
 - **Which file.** The `REVIEW.md` in the repository root of the branch the change goes into: the commit of `--base`, or the base commit of the pull request. On GitLab that is the last commit of the target branch when the branch of the merge request was last pushed, so a `REVIEW.md` that the target branch got later counts after the next push. It is never read from the change itself.
 - **A pull request cannot change its own instructions.** A change that adds, edits or removes `REVIEW.md` is reviewed with the file of the base branch, and the new file is in force once it is merged. The log warns: `"review instructions of the change are not in force" file=REVIEW.md base=<commit>`. The reviewer sees the edit in the diff and reviews it like any other file.
-- **Who gets it.** The reviewer gets the text in its message on every run, and in every part of a review that is [split into parts](#a-large-diff-in-parts). The judge does not: it reads the lines a finding cites with its tools.
+- **Who gets it.** The reviewer gets the text in its message on every run, and in every part of a review that is [split into parts](#a-large-diff-in-parts). The judge gets the same text with every finding, as data: it cannot change a label.
 - **What it can change.** What the reviewer reports. It cannot change the score, the priority or the action of a finding: those come from [what the judge marks](#what-the-judge-marks). It cannot change the reviewer's tools or the form of its findings either.
 - **Long files.** A `REVIEW.md` can be up to 40,000 characters long. A longer one stops the review with exit code 2 and a message that says how long it is: Kerpeten never cuts it, since a cut would drop instructions without a word. Shorten the file on the base branch.
 - **A file that cannot be read.** A `REVIEW.md` on the base branch that is not a regular file (a link, a submodule), is not UTF-8 text or is too large to read stops the review with exit code 2 before any model call. Kerpeten does not go on without it and does not fall back to the rule files.
 - **In the log.** `"review instructions read" file=REVIEW.md base=<commit> chars=<n>`.
-- **Known limit.** The judge's tools read the head commit. When a change edits `REVIEW.md` and also breaks one of its rules, the line a finding cites can stand elsewhere in the head's file.
-
 ## The judge
 
 1. The candidate filter checks each finding against the files at `HEAD`. It drops a finding that does not point at real lines, and clips a long one. In a [review in parts](#a-large-diff-in-parts) it then drops a finding that repeats one of an earlier part.
-2. Each kept finding goes to the judge in its own call.
+2. Each kept finding goes to the judge in its own call. With the finding the judge gets what the reviewer got about the change: the title and the description, the changed and the skipped files, the diff, the known findings, the rule files or `REVIEW.md`, the list of skills and the extra context. In a [review in parts](#a-large-diff-in-parts) that is the input of the part the finding comes from, and in a [later run](#a-later-run) the diff holds the new commits.
 
 The filter drops a finding for one of these reasons:
 
@@ -749,14 +747,14 @@ The judge has its own [limits](/docs/configuration/#limits) beside the reviewer'
 
 ### What the judge marks
 
-The judge marks facts about each finding. It never gives a priority or a score: Kerpeten works those out from the facts with [fixed rules](/docs/configuration/#scoring), so the same facts always give the same result.
+The judge asks one question of every finding, whether the defect is real, and then says what kind of defect it is. Every finding gets the same check: a finding does not say how sure the reviewer was. The judge marks facts about each finding. It never gives a priority or a score: Kerpeten works those out from the facts with [fixed rules](/docs/configuration/#scoring), so the same facts always give the same result.
 
 | Label | The question | Values |
 | --- | --- | --- |
+| `verdict` | Is the defect real? | `verified`, `unverified`, `refuted` |
 | `impact` | What goes wrong? | `security_vuln`, `data_loss`, `broken_core`, `broken`, `security_hardening`, `degraded`, `cosmetic` |
 | `trigger` | When does it happen? | `normal`, `unusual`, `unknown` (`n/a` for `cosmetic`) |
 | `fix_effort` | How big is the fix? | `easy`, `hard` (`n/a` for `cosmetic`) |
-| `verdict` | What does the code show? | `verified`, `unverified`, `refuted` |
 | `origin` | Did this change bring it? | `introduced`, `pre_existing`, `unknown` |
 
 Three short sentences keep a label honest:
@@ -968,9 +966,9 @@ How the parts are made:
 
 - A file is never split. All of its diff is in one part.
 - Files are filled into parts in folder order, so the files of one folder stand together.
-- [Test files](/docs/configuration/#test-files) go into parts of their own, after the code parts. The same reviewer reviews them, and [reports a test that checks nothing](/docs/configuration/#test-files). So a change of code and tests is at least two parts.
+- A test file is filled in like any other file, in folder order with the code. The reviewer [reports a test that checks nothing](/docs/configuration/#test-code).
 - A file whose diff alone is longer than the budget gets a part of its own, of whatever size. Only the input limit of 400,000 characters [cuts a diff](#a-file-longer-than-the-input-limit).
-- A diff that is one part, such as a small change without test files, runs one session, and that session gets exactly the request a review got before parts existed.
+- A diff that fits one part runs one session, and that session gets exactly the request a review got before parts existed.
 
 What each session gets:
 
@@ -985,13 +983,13 @@ The text output lists the parts when there is more than one, or when a diff was 
 
 ```text
 parts: 3
-  part 1/3 code, 12 files: reviewed
+  part 1/3, 12 files: reviewed
     src/api/orders.ts
     ...
-  part 2/3 code, 1 file, diff cut at 400000 characters: reviewed
+  part 2/3, 1 file, diff cut at 400000 characters: reviewed
     src/generated/schema.ts
-  part 3/3 tests, 4 files: reviewed
-    test/api/orders.test.ts
+  part 3/3, 4 files: reviewed
+    src/web/cart.ts
     ...
 ```
 
@@ -1042,7 +1040,6 @@ The reviewer reads at most 400,000 characters of a diff. A file whose diff alone
 ```json
 {
   "part": 2,
-  "kind": "code",
   "files": ["src/generated/schema.ts"],
   "fit": "over_limit",
   "status": "partial",
@@ -1054,7 +1051,6 @@ The reviewer reads at most 400,000 characters of a diff. A file whose diff alone
 
 | Key | What it is |
 | --- | --- |
-| `kind` | `code` or `tests` |
 | `fit` | `within_budget`, `over_budget` for one file longer than the budget, or `over_limit` for one file longer than the input limit |
 | `status` | `reviewed`, `partial`, `failed` or `not_started` |
 | `reason` | Why a part is not `reviewed`: a limit, an error, or `diff_unread` |
