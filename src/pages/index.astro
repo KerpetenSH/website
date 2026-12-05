@@ -1,17 +1,20 @@
 ---
 import CodeField from "../components/CodeField.astro";
 import CopyButton from "../components/CopyButton.astro";
-import MarkedDiff from "../components/MarkedDiff.astro";
+import FeatureGrid from "../components/FeatureGrid.astro";
+import PipelineRuns from "../components/PipelineRuns.astro";
+import ReviewFlow from "../components/ReviewFlow.astro";
 import githubActionsPage from "../content/docs/docs/ci/github-actions.md?raw";
 import { docLink } from "../doc-links.ts";
 import { highlightLines } from "../highlight.ts";
 import Page from "../layouts/Page.astro";
-import { DOC_SECTIONS, KERPETEN_URL, KIT_URL } from "../navigation.ts";
+import { KERPETEN_URL, KIT_URL } from "../navigation.ts";
 
 const gettingStarted = await docLink("docs");
 const pipelines = await docLink("docs/ci");
 const githubActions = await docLink("docs/ci/github-actions");
 const gitlabCi = await docLink("docs/ci/gitlab-ci");
+const kit = await docLink("docs/harness-kit");
 
 const install = "npm install -g kerpeten";
 
@@ -21,44 +24,19 @@ if (workflow === undefined) throw new Error("docs/ci/github-actions.md has no ya
 
 const workflowLines = await highlightLines(workflow, "yaml");
 
-const parts = await Promise.all(
-  DOC_SECTIONS.filter((section) => section.label !== "CI/CD").map(async (section) => ({
-    ...section,
-    home: await docLink(section.pages[0] ?? "docs"),
-  })),
-);
-
-const steps = [
+const stages = [
   { name: "Change", text: "Kerpeten takes the diff between the base and your last commit." },
   {
     name: "Reviewer",
-    text: "The reviewer model reads the diff and your rule files, searches the repository and reports findings.",
+    text: "The reviewer model reads the diff and your rule files, searches the repository and reports findings. A finding that points to a file or a line that does not exist is dropped.",
   },
-  { name: "Filter", text: "Findings that point to a file or a line that does not exist are dropped." },
-  { name: "Judge", text: "Each finding goes to the judge model in its own call. The judge checks it against the code." },
-  { name: "Score", text: "The judge's labels become a score from 0 to 100." },
+  {
+    name: "Judge",
+    text: "Each finding goes to the judge model in its own call. The judge checks it against the code. Its labels become a score from 0 to 100.",
+  },
   {
     name: "Comments",
-    text: "For a pull request or merge request, the score decides what Kerpeten writes: a comment on the line, a line in the summary comment, or nothing. With --dry-run it only shows the comments.",
-  },
-];
-
-const features = [
-  {
-    name: "Read-only tools",
-    text: "The models can read and search the files of your repository. They cannot change a file or run a command.",
-  },
-  {
-    name: "Rule files",
-    text: "A change that breaks a rule in your AGENTS.md or CLAUDE.md is reported as a finding.",
-  },
-  {
-    name: "Errors",
-    text: "A missing key, a cut input or a reached limit is reported. Kerpeten does not switch to another model on its own.",
-  },
-  {
-    name: "Models",
-    text: "Any model you like: a local one on your machine (Ollama, LM Studio, llama.cpp), any model on OpenRouter, Anthropic, OpenAI, your ChatGPT plan, or another endpoint that speaks one of their APIs.",
+    text: "The score decides what Kerpeten writes to the pull request or merge request: a comment on the line, a line in the summary comment, or nothing.",
   },
 ];
 ---
@@ -87,84 +65,76 @@ const features = [
     </section>
   </div>
 
-  <section class="example wrap" aria-labelledby="example-title">
-    <h2 id="example-title" class="sr-only">A finding</h2>
-    <MarkedDiff />
-    <p class="caption">
-      A finding from a real run. The code is a sketch of the change. Kerpeten prints findings in the terminal or the
-      pipeline log, and writes them to a GitHub pull request or a GitLab merge request as comments.
-    </p>
-  </section>
-
-  <section class="band wrap" aria-labelledby="pipeline-title">
-    <div class="band-head">
-      <h2 id="pipeline-title">In a pipeline</h2>
-      <p>
-        This workflow reviews every pull request and writes the findings to it as comments. They are also in the job
-        log and on the summary page of the run.
-      </p>
-      <p class="band-links">
-        <a class="plain" href={githubActions.href}>GitHub Actions</a>
-        <a class="plain" href={gitlabCi.href}>GitLab CI</a>
-      </p>
+  <section class="act wrap" aria-labelledby="flow-heading">
+    <div class="act-head">
+      <h2 id="flow-heading">How a review runs</h2>
+      <p>A change goes in on the left. What is worth a comment comes out on the right.</p>
     </div>
-    <figure class="file">
-      <figcaption>.github/workflows/review.yml</figcaption>
-      <pre><code>{workflowLines.map((line) => (<>{line.map((token) => <span class="tok" style={token.style}>{token.content}</span>)}{"\n"}</>))}</code></pre>
-    </figure>
-  </section>
-
-  <section class="band wrap" aria-labelledby="run-title">
-    <div class="band-head">
-      <h2 id="run-title">How it works</h2>
-    </div>
-    <ol class="steps">
+    <ReviewFlow />
+    <ol class="stages">
       {
-        steps.map((step) => (
+        stages.map((stage) => (
           <li>
-            <h3>{step.name}</h3>
-            <p>{step.text}</p>
+            <h3>{stage.name}</h3>
+            <p>{stage.text}</p>
           </li>
         ))
       }
     </ol>
   </section>
 
-  <section class="band wrap" aria-labelledby="features-title">
-    <div class="band-head">
-      <h2 id="features-title">Features</h2>
+  <section class="act wrap" aria-labelledby="runs-heading">
+    <div class="act-head">
+      <h2 id="runs-heading">In your pipeline, before the merge</h2>
+      <p>Three runs of one pipeline. The tests pass in all of them. In the second, the review finds what they missed.</p>
     </div>
-    <dl class="facts">
-      {
-        features.map((feature) => (
-          <div>
-            <dt>{feature.name}</dt>
-            <dd>{feature.text}</dd>
-          </div>
-        ))
-      }
-    </dl>
+    <PipelineRuns />
+    <p class="caption">
+      A sketch of a pipeline, with a finding from a real run. A review with findings does not fail the job on its own.
+      Here the workflow has one more step, which <a href={`${pipelines.href}#fail-the-job-on-a-strong-finding`}
+        >fails the job when a finding gets a comment on its line</a
+      >.
+    </p>
+    <div class="setup">
+      <div class="setup-text">
+        <h3>Add it to your pipeline</h3>
+        <p>
+          This workflow reviews every pull request and writes the findings to it as comments. They are also in the job
+          log and on the summary page of the run.
+        </p>
+        <p class="setup-links">
+          <a class="plain" href={githubActions.href}>GitHub Actions</a>
+          <a class="plain" href={gitlabCi.href}>GitLab CI</a>
+        </p>
+      </div>
+      <figure class="file">
+        <figcaption>.github/workflows/review.yml</figcaption>
+        <pre><code>{workflowLines.map((line) => (<>{line.map((token) => <span class="tok" style={token.style}>{token.content}</span>)}{"\n"}</>))}</code></pre>
+      </figure>
+    </div>
   </section>
 
-  <section class="band wrap" aria-labelledby="parts-title">
-    <div class="band-head">
-      <h2 id="parts-title">Projects</h2>
-      <p>
-        <a href={KERPETEN_URL}>Kerpeten</a> and <a href={KIT_URL}>harness-kit</a> are open source under the MIT license.
-      </p>
+  <section class="act wrap" aria-labelledby="features-heading">
+    <div class="act-head">
+      <h2 id="features-heading">Features</h2>
     </div>
-    <ul class="parts">
-      {
-        parts.map((part) => (
-          <li>
-            <h3>
-              <a href={part.home.href}>{part.label}</a>
-              {part.soon === true && <span class="soon">soon</span>}
-            </h3>
-            <p>{part.summary}</p>
-          </li>
-        ))
-      }
-    </ul>
+    <FeatureGrid />
+  </section>
+
+  <section class="close wrap" aria-labelledby="close-heading">
+    <h2 id="close-heading">Review your next change</h2>
+    <p>
+      <a href={KERPETEN_URL}>Kerpeten</a> and <a href={KIT_URL}>harness-kit</a>, the framework it is built on, are open
+      source under the MIT license.
+    </p>
+    <div class="cmd" data-copy-block>
+      <span class="cmd-prompt" aria-hidden="true">$</span>
+      <code data-copy-text>{install}</code>
+      <CopyButton text={install} label="Copy the install command" />
+    </div>
+    <p class="hero-links">
+      <a class="button" href={gettingStarted.href}>Get started</a>
+      <a class="plain" href={kit.href}>Build your own harness</a>
+    </p>
   </section>
 </Page>

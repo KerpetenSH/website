@@ -1,0 +1,332 @@
+---
+const tools = ["read_file", "list_dir", "grep", "glob", "read_skill"];
+
+const providers = ["Ollama", "LM Studio", "llama.cpp", "OpenRouter", "Anthropic", "OpenAI", "ChatGPT plan"];
+
+const parts = [
+  { name: "part 1", kind: "code", files: [5, 8, 4, 6, 3] },
+  { name: "part 2", kind: "code", files: [7, 4, 9, 5] },
+  { name: "part 3", kind: "tests", files: [6, 6, 4] },
+];
+---
+
+<ul class="grid">
+  <li>
+    <div class="mini" aria-hidden="true">
+      <div class="panel">
+        <p class="panel-name">AGENTS.md</p>
+        <p class="rule-row"><span class="n">4</span><span class="bar" style="width:46%"></span></p>
+        <p class="rule-row"><span class="n">5</span><span class="marked">Flow ids are in snake_case.</span></p>
+        <p class="rule-row"><span class="n">6</span><span class="bar" style="width:62%"></span></p>
+        <p class="cite"><span class="tag">convention</span>The id partialRefund is camelCase.</p>
+      </div>
+    </div>
+    <h3>Your rule files</h3>
+    <p>
+      A change that breaks a rule in your AGENTS.md or CLAUDE.md is reported as a finding. The finding cites the line of
+      the rule.
+    </p>
+  </li>
+  <li>
+    <div class="mini" aria-hidden="true">
+      <div class="panel">
+        <p class="panel-name">.kerpeten/skills</p>
+        <p class="skill-row"><span class="dot dot-on"></span>billing-code<span class="state">read</span></p>
+        <p class="skill-row skill-off"><span class="dot"></span>http-clients<span class="state">not read</span></p>
+        <p class="skill-row skill-off"><span class="dot"></span>migrations<span class="state">not read</span></p>
+        <p class="cite">The change touches src/billing.</p>
+      </div>
+    </div>
+    <h3>Skills of your repository</h3>
+    <p>
+      A skill says how one part of your project is written. The reviewer reads a skill only when the change touches the
+      code it covers.
+    </p>
+  </li>
+  <li>
+    <div class="mini" aria-hidden="true">
+      <div class="panel">
+        <p class="panel-name">tools of the models</p>
+        <p class="tool-list">{tools.map((tool) => <span class="tool">{tool}</span>)}</p>
+        <p class="tool-list">
+          <span class="tool tool-none">change a file</span>
+          <span class="tool tool-none">run a command</span>
+        </p>
+      </div>
+    </div>
+    <h3>Read-only tools</h3>
+    <p>The models can read and search the files of your repository. They cannot change a file or run a command.</p>
+  </li>
+  <li>
+    <div class="mini" aria-hidden="true">
+      <div class="panel">
+        <p class="slot"><span class="slot-role">reviewer</span><span class="slot-model">the model you pick</span></p>
+        <p class="slot"><span class="slot-role">judge</span><span class="slot-model">another one, or the same</span></p>
+        <p class="tool-list">{providers.map((provider) => <span class="tool tool-plain">{provider}</span>)}</p>
+      </div>
+    </div>
+    <h3>Any model</h3>
+    <p>
+      A local model on your machine, any model on OpenRouter, Anthropic, OpenAI, your ChatGPT plan, or another endpoint
+      that speaks one of their APIs.
+    </p>
+  </li>
+  <li>
+    <div class="mini" aria-hidden="true">
+      <div class="panel">
+        <p class="panel-name">a large diff, in three sessions</p>
+        {
+          parts.map((part) => (
+            <p class="part-row">
+              <span class="part-name">{part.name}</span>
+              <span class={`part-files part-${part.kind}`}>
+                {part.files.map((size) => <span style={`flex-grow:${size}`} />)}
+              </span>
+            </p>
+          ))
+        }
+        <p class="cite">Test files get parts of their own.</p>
+      </div>
+    </div>
+    <h3>Large changes in parts</h3>
+    <p>
+      A large diff is split into parts, and a file is never split. Each part is reviewed in a session of its own,
+      several at the same time.
+    </p>
+  </li>
+  <li>
+    <div class="mini" aria-hidden="true">
+      <div class="panel panel-term">
+        <p class="term-line"><span class="term-prompt">$</span>kerpeten review</p>
+        <p class="term-error">kerpeten review: the reviewer API key is missing; set OPENROUTER_API_KEY</p>
+        <p class="cite">exit code 2</p>
+      </div>
+    </div>
+    <h3>Errors you can see</h3>
+    <p>
+      A missing key, a cut input or a reached limit is reported. Kerpeten does not switch to another model on its own.
+    </p>
+  </li>
+</ul>
+
+<style>
+  .grid {
+    display: grid;
+    border-top: 1px solid var(--k-line);
+    border-left: 1px solid var(--k-line);
+  }
+
+  .grid > li {
+    display: grid;
+    grid-template-rows: auto auto 1fr;
+    align-content: start;
+    gap: 0.5rem;
+    padding: clamp(1.25rem, 2.5vw, 2rem);
+    border-right: 1px solid var(--k-line);
+    border-bottom: 1px solid var(--k-line);
+  }
+
+  .grid h3 {
+    margin-top: 0.75rem;
+    font-size: 1.2rem;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+  }
+
+  .grid > li > p {
+    color: var(--k-muted);
+  }
+
+  .mini {
+    display: grid;
+    align-items: center;
+    min-height: 11.5rem;
+  }
+
+  .panel {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--k-line);
+    border-radius: 6px;
+    background: var(--k-code-bg);
+    font-family: var(--k-font-mono);
+    font-size: 0.76rem;
+    line-height: 1.4;
+  }
+
+  .panel-name,
+  .cite {
+    color: var(--k-code-muted);
+  }
+
+  .cite {
+    padding-top: 0.55rem;
+    border-top: 1px solid var(--k-line);
+  }
+
+  .rule-row {
+    display: grid;
+    grid-template-columns: 1.4rem minmax(0, 1fr);
+    align-items: center;
+    justify-items: start;
+  }
+
+  .n {
+    color: var(--k-code-muted);
+  }
+
+  .bar {
+    height: 0.3rem;
+    border-radius: 0.15rem;
+    background: var(--k-muted);
+    opacity: 0.35;
+  }
+
+  .marked {
+    padding: 0.1em 0.4em;
+    border-radius: 2px;
+    background: var(--k-mark-fill);
+    color: var(--k-mark-ink);
+  }
+
+  .tag {
+    margin-right: 0.6em;
+    padding: 0.05em 0.4em;
+    border: 1px solid var(--k-mark-fill);
+    border-radius: 3px;
+    color: var(--k-text);
+  }
+
+  .skill-row {
+    display: grid;
+    grid-template-columns: 1rem minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .skill-off {
+    color: var(--k-code-muted);
+  }
+
+  .dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border: 1px solid var(--k-muted);
+    border-radius: 50%;
+  }
+
+  .dot-on {
+    border-color: var(--k-mark-fill);
+    background: var(--k-mark-fill);
+  }
+
+  .state {
+    color: var(--k-code-muted);
+  }
+
+  .skill-row:not(.skill-off) .state {
+    color: var(--k-add);
+  }
+
+  .tool-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .tool {
+    padding: 0.15em 0.5em;
+    border: 1px solid var(--k-add);
+    border-radius: 3px;
+    color: var(--k-add);
+  }
+
+  .tool-none {
+    border-style: dashed;
+    border-color: var(--k-line);
+    color: var(--k-code-muted);
+    text-decoration: line-through;
+  }
+
+  .tool-plain {
+    border-color: var(--k-line);
+    color: var(--k-text);
+  }
+
+  .slot {
+    display: grid;
+    grid-template-columns: 4.6rem minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .slot-role {
+    color: var(--k-code-muted);
+  }
+
+  .slot-model {
+    padding: 0.2em 0.55em;
+    border: 1px solid var(--k-line);
+    border-radius: 3px;
+  }
+
+  .part-row {
+    display: grid;
+    grid-template-columns: 3.4rem minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .part-name {
+    color: var(--k-code-muted);
+  }
+
+  .part-files {
+    display: flex;
+    gap: 3px;
+    height: 0.6rem;
+  }
+
+  .part-files span {
+    border-radius: 2px;
+    background: var(--k-text);
+    opacity: 0.55;
+  }
+
+  .part-row:nth-of-type(3) .part-files {
+    width: 78%;
+  }
+
+  .part-tests {
+    width: 56%;
+  }
+
+  .part-tests span {
+    background: var(--k-mark-fill);
+    opacity: 0.9;
+  }
+
+  .term-line {
+    color: var(--k-code-text);
+  }
+
+  .term-prompt {
+    margin-right: 0.7em;
+    color: var(--k-code-muted);
+  }
+
+  .term-error {
+    color: var(--k-del);
+    overflow-wrap: anywhere;
+  }
+
+  @media (min-width: 40rem) {
+    .grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 62rem) {
+    .grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+</style>

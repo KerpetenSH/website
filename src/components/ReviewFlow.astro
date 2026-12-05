@@ -1,0 +1,489 @@
+---
+type RowKind = "context" | "added" | "removed";
+
+interface Row {
+  readonly kind: RowKind;
+  readonly indent: number;
+  readonly dashes: readonly number[];
+}
+
+interface Finding {
+  readonly y: number;
+  readonly score: string;
+  readonly end: "line" | "summary" | "stored" | "dropped";
+  readonly targetY: number;
+}
+
+const CARD_X = 24;
+const CARD_Y = 62;
+const CARD_WIDTH = 196;
+const CARD_HEIGHT = 276;
+const ROW_STEP = 17;
+const FIRST_ROW_Y = 84;
+const REVIEWER_X = 430;
+const JUDGE_X = 770;
+const CENTER_Y = 200;
+const DROP_X = 640;
+const TARGET_X = 960;
+const TARGET_WIDTH = 216;
+const TARGET_HEIGHT = 50;
+
+const rows: readonly Row[] = [
+  { kind: "context", indent: 0, dashes: [34, 22, 46] },
+  { kind: "context", indent: 1, dashes: [18, 52] },
+  { kind: "removed", indent: 1, dashes: [40, 26, 30] },
+  { kind: "added", indent: 1, dashes: [40, 44, 20] },
+  { kind: "added", indent: 2, dashes: [28, 36] },
+  { kind: "context", indent: 1, dashes: [14] },
+  { kind: "context", indent: 0, dashes: [] },
+  { kind: "added", indent: 0, dashes: [30, 24, 58] },
+  { kind: "added", indent: 1, dashes: [22, 48, 18] },
+  { kind: "added", indent: 2, dashes: [50, 30] },
+  { kind: "removed", indent: 2, dashes: [36, 18] },
+  { kind: "added", indent: 2, dashes: [44, 26, 22] },
+  { kind: "added", indent: 1, dashes: [16, 40] },
+  { kind: "context", indent: 1, dashes: [14] },
+  { kind: "context", indent: 0, dashes: [10] },
+];
+
+const findings: readonly Finding[] = [
+  { y: 125, score: "82", end: "line", targetY: 133 },
+  { y: 155, score: "75", end: "line", targetY: 147 },
+  { y: 185, score: "48", end: "summary", targetY: 215 },
+  { y: 215, score: "36", end: "summary", targetY: 229 },
+  { y: 245, score: "", end: "dropped", targetY: 245 },
+  { y: 275, score: "0", end: "stored", targetY: 304 },
+];
+
+const targets = [
+  { key: "line", y: 140, name: "Comment on the line", rule: "score 60 or more" },
+  { key: "summary", y: 222, name: "Summary comment", rule: "score 30 or more" },
+  { key: "stored", y: 304, name: "Stored, not written", rule: "refuted, or a lower score" },
+] as const;
+
+const cardRows = rows.map((row, index) => {
+  const y = FIRST_ROW_Y + index * ROW_STEP;
+  let x = CARD_X + 30 + row.indent * 12;
+
+  const dashes = row.dashes.map((width) => {
+    const dash = { x, width };
+
+    x += width + 6;
+
+    return dash;
+  });
+
+  return { ...row, y, dashes };
+});
+
+const inStrands = cardRows.flatMap((row, index) =>
+  [-4, 3].map((shift, twin) => {
+    const fromY = row.y + 2 + shift;
+    const toY = CENTER_Y + (index - (cardRows.length - 1) / 2) * 1.5 + shift * 0.2;
+    const fromX = CARD_X + CARD_WIDTH;
+    const order = index * 2 + twin;
+
+    return {
+      kind: row.kind,
+      d: `M${fromX},${fromY} C${fromX + 110 + twin * 24},${fromY} ${REVIEWER_X - 110},${toY} ${REVIEWER_X},${toY}`,
+      seconds: 3.4 + ((order * 7) % 5) * 0.35,
+      delay: -((order * 11) % 17) * 0.31,
+    };
+  }),
+);
+
+function findingPath(finding: Finding): string {
+  const fan = `M${REVIEWER_X},${CENTER_Y} C${REVIEWER_X + 70},${CENTER_Y} ${REVIEWER_X + 60},${finding.y} ${REVIEWER_X + 130},${finding.y}`;
+
+  if (finding.end === "dropped") return `${fan} H${DROP_X}`;
+
+  return `${fan} H${JUDGE_X}`;
+}
+
+function verdictPath(finding: Finding): string {
+  const bendFrom = JUDGE_X + 80;
+
+  return `M${JUDGE_X},${finding.y} H${bendFrom} C${bendFrom + 55},${finding.y} ${TARGET_X - 55},${finding.targetY} ${TARGET_X},${finding.targetY}`;
+}
+
+const outStrands = findings.map((finding, index) => ({
+  ...finding,
+  first: findingPath(finding),
+  second: finding.end === "dropped" ? undefined : verdictPath(finding),
+  seconds: 2.6 + (index % 3) * 0.3,
+  delay: -index * 0.55,
+}));
+---
+
+<figure class="flow" data-flow>
+  <svg viewBox="23 46 1154 300" role="img" aria-labelledby="flow-title flow-desc">
+    <title id="flow-title">How a review runs</title>
+    <desc id="flow-desc">
+      The lines of a change run into the reviewer. Six findings come out. One points to a line that does not exist and
+      is dropped. The judge checks the other five and refutes one. Two findings become comments on their lines, two go
+      into the summary comment and the refuted one is only stored.
+    </desc>
+    <defs>
+      <linearGradient id="flow-context" gradientUnits="userSpaceOnUse" x1={CARD_X + CARD_WIDTH} x2={REVIEWER_X} y1="0" y2="0">
+        <stop offset="0" class="flow-stop-context" stop-opacity="0.05"></stop>
+        <stop offset="1" class="flow-stop-context" stop-opacity="0.55"></stop>
+      </linearGradient>
+      <linearGradient id="flow-added" gradientUnits="userSpaceOnUse" x1={CARD_X + CARD_WIDTH} x2={REVIEWER_X} y1="0" y2="0">
+        <stop offset="0" class="flow-stop-added" stop-opacity="0.1"></stop>
+        <stop offset="1" class="flow-stop-added" stop-opacity="0.85"></stop>
+      </linearGradient>
+      <linearGradient id="flow-removed" gradientUnits="userSpaceOnUse" x1={CARD_X + CARD_WIDTH} x2={REVIEWER_X} y1="0" y2="0">
+        <stop offset="0" class="flow-stop-removed" stop-opacity="0.1"></stop>
+        <stop offset="1" class="flow-stop-removed" stop-opacity="0.8"></stop>
+      </linearGradient>
+      <radialGradient id="flow-glow">
+        <stop offset="0" class="flow-stop-mark" stop-opacity="0.34"></stop>
+        <stop offset="1" class="flow-stop-mark" stop-opacity="0"></stop>
+      </radialGradient>
+    </defs>
+
+    <ellipse cx={REVIEWER_X + 30} cy={CENTER_Y} rx="150" ry="70" fill="url(#flow-glow)"></ellipse>
+
+    <rect class="flow-card" x={CARD_X} y={CARD_Y} width={CARD_WIDTH} height={CARD_HEIGHT} rx="8"></rect>
+    {
+      cardRows.map((row) => (
+        <g class={`flow-row flow-${row.kind}`}>
+          {row.kind !== "context" && <rect class="flow-gutter" x={CARD_X + 12} y={row.y - 3} width="3" height="10" rx="1.5" />}
+          {row.dashes.map((dash) => (
+            <rect x={dash.x} y={row.y} width={dash.width} height="4" rx="2" />
+          ))}
+        </g>
+      ))
+    }
+
+    <g class="flow-in">
+      {inStrands.map((strand) => <path class="flow-strand" d={strand.d} stroke={`url(#flow-${strand.kind})`} />)}
+      {
+        inStrands.map((strand) => (
+          <path
+            class={`flow-pulse flow-pulse-${strand.kind}`}
+            d={strand.d}
+            pathLength="100"
+            style={`animation-duration:${strand.seconds}s;animation-delay:${strand.delay}s`}
+          />
+        ))
+      }
+    </g>
+
+    <g class="flow-out">
+      {
+        outStrands.map((strand) => (
+          <>
+            <path class="flow-strand flow-finding" d={strand.first} />
+            {strand.second !== undefined && (
+              <path class={`flow-strand flow-finding flow-end-${strand.end}`} d={strand.second} />
+            )}
+            <path
+              class="flow-pulse flow-pulse-finding"
+              d={strand.first}
+              pathLength="100"
+              style={`animation-duration:${strand.seconds}s;animation-delay:${strand.delay}s`}
+            />
+            {strand.second !== undefined && (
+              <path
+                class={`flow-pulse flow-pulse-finding flow-pulse-${strand.end}`}
+                d={strand.second}
+                pathLength="100"
+                style={`animation-duration:${strand.seconds}s;animation-delay:${strand.delay + strand.seconds / 2}s`}
+              />
+            )}
+          </>
+        ))
+      }
+    </g>
+
+    <g class="flow-station">
+      <line x1={REVIEWER_X} x2={REVIEWER_X} y1="100" y2="300"></line>
+      <circle cx={REVIEWER_X} cy={CENTER_Y} r="6"></circle>
+      <text x={REVIEWER_X} y="82" text-anchor="middle">Reviewer</text>
+    </g>
+
+    <g class="flow-station">
+      <line x1={JUDGE_X} x2={JUDGE_X} y1="100" y2="300"></line>
+      <text x={JUDGE_X} y="82" text-anchor="middle">Judge</text>
+    </g>
+
+    {
+      outStrands.map((strand) =>
+        strand.end === "dropped" ? (
+          <g class="flow-dropped">
+            <circle cx={DROP_X + 6} cy={strand.y} r="5" />
+            <text x={DROP_X + 20} y={strand.y + 4}>no such line</text>
+          </g>
+        ) : (
+          <g class={`flow-verdict flow-verdict-${strand.end}`}>
+            <circle cx={JUDGE_X} cy={strand.y} r="5" />
+            {strand.end === "stored" && (
+              <path d={`M${JUDGE_X - 2.5},${strand.y - 2.5} l5,5 m0,-5 l-5,5`} />
+            )}
+            <text x={JUDGE_X + 16} y={strand.y - 8}>{strand.score}</text>
+          </g>
+        ),
+      )
+    }
+
+    {
+      targets.map((target) => (
+        <g class={`flow-target flow-target-${target.key}`}>
+          <rect x={TARGET_X} y={target.y - TARGET_HEIGHT / 2} width={TARGET_WIDTH} height={TARGET_HEIGHT} rx="6" />
+          <g class="flow-glyph" transform={`translate(${TARGET_X + 16} ${target.y - 9})`}>
+            {target.key === "line" && (
+              <>
+                <rect class="flow-glyph-dim" x="0" y="0" width="16" height="3" rx="1.5" />
+                <rect class="flow-glyph-mark" x="0" y="7" width="20" height="4" rx="1" />
+                <rect class="flow-glyph-dim" x="0" y="15" width="12" height="3" rx="1.5" />
+              </>
+            )}
+            {target.key === "summary" && (
+              <>
+                <rect class="flow-glyph-mark" x="0" y="0" width="3" height="3" rx="1.5" />
+                <rect class="flow-glyph-dim" x="6" y="0" width="14" height="3" rx="1.5" />
+                <rect class="flow-glyph-mark" x="0" y="7.5" width="3" height="3" rx="1.5" />
+                <rect class="flow-glyph-dim" x="6" y="7.5" width="10" height="3" rx="1.5" />
+                <rect class="flow-glyph-dim" x="0" y="15" width="3" height="3" rx="1.5" />
+                <rect class="flow-glyph-dim" x="6" y="15" width="12" height="3" rx="1.5" />
+              </>
+            )}
+            {target.key === "stored" && <rect class="flow-glyph-box" x="1" y="1" width="18" height="16" rx="2" />}
+          </g>
+          <text class="flow-target-name" x={TARGET_X + 50} y={target.y - 3}>{target.name}</text>
+          <text class="flow-target-rule" x={TARGET_X + 50} y={target.y + 14}>{target.rule}</text>
+        </g>
+      ))
+    }
+  </svg>
+</figure>
+
+<script>
+  const figures = document.querySelectorAll<HTMLElement>("[data-flow]");
+
+  const watcher = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) entry.target.toggleAttribute("data-running", entry.isIntersecting);
+    },
+    { rootMargin: "80px" },
+  );
+
+  for (const figure of figures) watcher.observe(figure);
+</script>
+
+<style>
+  .flow svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .flow text {
+    fill: var(--k-text);
+    font-family: var(--k-font-body);
+  }
+
+  .flow-stop-context {
+    stop-color: var(--k-muted);
+  }
+
+  .flow-stop-added {
+    stop-color: var(--k-add);
+  }
+
+  .flow-stop-removed {
+    stop-color: var(--k-del);
+  }
+
+  .flow-stop-mark {
+    stop-color: var(--k-mark-fill);
+  }
+
+  .flow-card {
+    fill: var(--k-code-bg);
+    stroke: var(--k-line);
+  }
+
+  .flow-context rect {
+    fill: var(--k-muted);
+    opacity: 0.4;
+  }
+
+  .flow-added rect {
+    fill: var(--k-add);
+    opacity: 0.85;
+  }
+
+  .flow-removed rect {
+    fill: var(--k-del);
+    opacity: 0.8;
+  }
+
+  .flow-strand {
+    fill: none;
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .flow-finding {
+    stroke: var(--k-mark-fill);
+    stroke-width: 1.5;
+    opacity: 0.6;
+  }
+
+  .flow-end-stored {
+    stroke: var(--k-muted);
+    stroke-dasharray: 3 4;
+  }
+
+  .flow-pulse {
+    fill: none;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-dasharray: 7 93;
+    stroke-dashoffset: 100;
+    vector-effect: non-scaling-stroke;
+    opacity: 0;
+    animation: flow-run 3s linear infinite paused;
+  }
+
+  .flow[data-running] .flow-pulse {
+    opacity: 1;
+    animation-play-state: running;
+  }
+
+  .flow-pulse-context {
+    stroke: var(--k-text);
+    stroke-opacity: 0.55;
+  }
+
+  .flow-pulse-added {
+    stroke: var(--k-add);
+  }
+
+  .flow-pulse-removed {
+    stroke: var(--k-del);
+  }
+
+  .flow-pulse-finding {
+    stroke: var(--k-mark-fill);
+    stroke-width: 2.6;
+    stroke-dasharray: 9 91;
+  }
+
+  .flow-pulse-stored {
+    stroke: var(--k-muted);
+  }
+
+  .flow-station line {
+    stroke: var(--k-text);
+    stroke-opacity: 0.5;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .flow-station circle {
+    fill: var(--k-mark-fill);
+  }
+
+  .flow-station text {
+    font-size: 15px;
+    font-weight: 650;
+  }
+
+  .flow-dropped circle {
+    fill: var(--k-bg);
+    stroke: var(--k-muted);
+    vector-effect: non-scaling-stroke;
+  }
+
+  .flow-dropped text,
+  .flow-target-rule {
+    fill: var(--k-muted);
+    font-size: 12.5px;
+  }
+
+  .flow-verdict circle {
+    fill: var(--k-mark-fill);
+    stroke: var(--k-bg);
+    stroke-width: 2;
+  }
+
+  .flow-verdict text {
+    fill: var(--k-text);
+    font-family: var(--k-font-mono);
+    font-size: 12px;
+  }
+
+  .flow-verdict-stored circle {
+    fill: var(--k-bg);
+    stroke: var(--k-muted);
+    stroke-width: 1;
+  }
+
+  .flow-verdict-stored path {
+    fill: none;
+    stroke: var(--k-muted);
+    stroke-width: 1.2;
+    stroke-linecap: round;
+  }
+
+  .flow-verdict-stored text {
+    fill: var(--k-muted);
+  }
+
+  .flow-target > rect {
+    fill: var(--k-code-bg);
+    stroke: var(--k-line);
+  }
+
+  .flow-target-line > rect {
+    stroke: var(--k-mark-fill);
+  }
+
+  .flow-target-name {
+    font-size: 14px;
+    font-weight: 650;
+  }
+
+  .flow-glyph-dim {
+    fill: var(--k-muted);
+    opacity: 0.6;
+  }
+
+  .flow-glyph-mark {
+    fill: var(--k-mark-fill);
+  }
+
+  .flow-glyph-box {
+    fill: none;
+    stroke: var(--k-muted);
+    stroke-width: 1.4;
+  }
+
+  @keyframes flow-run {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @media (max-width: 46rem) {
+    .flow {
+      overflow-x: auto;
+      scrollbar-width: thin;
+    }
+
+    .flow svg {
+      width: 46rem;
+      max-width: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .flow[data-running] .flow-pulse {
+      opacity: 0;
+      animation: none;
+    }
+  }
+</style>

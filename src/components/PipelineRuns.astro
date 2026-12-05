@@ -1,0 +1,518 @@
+---
+type JobState = "ok" | "flag" | "held";
+
+interface Job {
+  readonly state: JobState;
+  readonly note: string;
+}
+
+interface PipelineRun {
+  readonly id: string;
+  readonly title: string;
+  readonly commit?: string;
+  readonly jobs: readonly Job[];
+  readonly finding?: boolean;
+}
+
+const jobNames = ["build", "test", "kerpeten review", "merge"];
+
+const passed: Job = { state: "ok", note: "passed" };
+
+const runs: readonly PipelineRun[] = [
+  {
+    id: "#128",
+    title: "Cache the price list",
+    jobs: [passed, passed, { state: "ok", note: "no findings" }, { state: "ok", note: "merged" }],
+  },
+  {
+    id: "#129",
+    title: "Add partial refunds",
+    jobs: [passed, passed, { state: "flag", note: "1 comment on the line" }, { state: "held", note: "not merged" }],
+    finding: true,
+  },
+  {
+    id: "#129",
+    title: "Round the fee down to whole cents",
+    commit: "next commit",
+    jobs: [passed, passed, { state: "ok", note: "no findings" }, { state: "ok", note: "merged" }],
+  },
+];
+---
+
+<div class="runs" data-runs>
+  <div class="runs-head" aria-hidden="true">
+    <span></span>
+    {jobNames.map((name) => <span>{name}</span>)}
+  </div>
+  <ol class="runs-list">
+    {
+      runs.map((run) => (
+        <li class="run" data-run>
+          <p class="run-name">
+            <span class="run-id">{run.id}</span>
+            <span class="run-title">{run.title}</span>
+            {run.commit !== undefined && <span class="run-commit">{run.commit}</span>}
+          </p>
+          {run.jobs.map((job, index) => (
+            <div class="job" data-job data-state={job.state} data-final={job.state}>
+              <span class="job-node" aria-hidden="true">
+                <svg class="job-ok" viewBox="0 0 16 16">
+                  <path d="M3.5 8.4 6.6 11.4 12.5 5" />
+                </svg>
+                <svg class="job-flag" viewBox="100 70 312 376">
+                  <path d="M236 98 152 181 256 285 314 418" />
+                  <path d="M276 98 360 181 256 285 198 418" />
+                </svg>
+              </span>
+              <span class="job-text">
+                <span class="job-name">{jobNames[index]}</span>
+                <span class="job-note">{job.note}</span>
+              </span>
+            </div>
+          ))}
+          {run.finding === true && (
+            <div class="run-finding" data-finding data-open>
+              <div class="run-finding-clip">
+                <article class="comment">
+                  <p class="comment-file">
+                    <span>src/flows/partialRefund.ts</span>
+                    <span>line 10</span>
+                  </p>
+                  <p class="comment-line">
+                    <code>const fee = requested * HANDLING_FEE;</code>
+                  </p>
+                  <h3>
+                    <span class="comment-priority">P1</span>
+                    <span class="comment-kind">Bug</span>
+                    The handling fee is not rounded down to whole cents.
+                  </h3>
+                  <p class="comment-body">
+                    For a request of 100 cents the 1.5% fee is taken as 1.5 cents. The flow returns 98.5 cents instead
+                    of 99.
+                  </p>
+                  <p class="comment-labels">
+                    <span>judge: verified</span>
+                    <span>score 75 of 100</span>
+                  </p>
+                </article>
+              </div>
+            </div>
+          )}
+        </li>
+      ))
+    }
+  </ol>
+  <button class="runs-again" type="button" data-runs-again hidden>Play again</button>
+</div>
+
+<script>
+  const STEP_MS = 520;
+  const FINDING_MS = 1500;
+  const BETWEEN_RUNS_MS = 420;
+
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  function wait(ms: number): Promise<void> {
+    return new Promise((resolve) => window.setTimeout(resolve, ms));
+  }
+
+  function setUp(root: HTMLElement): void {
+    const jobs = [...root.querySelectorAll<HTMLElement>("[data-job]")];
+    const findings = [...root.querySelectorAll<HTMLElement>("[data-finding]")];
+    const again = root.querySelector<HTMLButtonElement>("[data-runs-again]");
+    let playing = false;
+
+    async function play(): Promise<void> {
+      if (playing) return;
+
+      playing = true;
+
+      if (again !== null) again.hidden = true;
+
+      for (const job of jobs) job.dataset.state = "wait";
+
+      for (const finding of findings) finding.removeAttribute("data-open");
+
+      await wait(BETWEEN_RUNS_MS);
+
+      for (const run of root.querySelectorAll<HTMLElement>("[data-run]")) {
+        for (const job of run.querySelectorAll<HTMLElement>("[data-job]")) {
+          const final = job.dataset.final ?? "ok";
+
+          if (final !== "held") {
+            job.dataset.state = "run";
+
+            await wait(STEP_MS);
+          }
+
+          job.dataset.state = final;
+
+          if (final === "flag") {
+            run.querySelector("[data-finding]")?.setAttribute("data-open", "");
+
+            await wait(FINDING_MS);
+          }
+        }
+
+        await wait(BETWEEN_RUNS_MS);
+      }
+
+      playing = false;
+
+      if (again !== null) again.hidden = false;
+    }
+
+    again?.addEventListener("click", () => void play());
+
+    const watcher = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+
+        watcher.disconnect();
+
+        void play();
+      },
+      { threshold: 0.4 },
+    );
+
+    watcher.observe(root);
+  }
+
+  if (!still.matches) {
+    for (const root of document.querySelectorAll<HTMLElement>("[data-runs]")) setUp(root);
+  }
+</script>
+
+<style>
+  .runs {
+    --runs-columns: minmax(13rem, 1.5fr) repeat(4, minmax(0, 1fr));
+    --node: 1.5rem;
+
+    position: relative;
+    display: grid;
+    gap: 0.4rem;
+  }
+
+  .runs-head,
+  .run {
+    display: grid;
+    grid-template-columns: var(--runs-columns);
+    column-gap: 0;
+  }
+
+  .runs-head {
+    padding-inline: 1.25rem;
+    color: var(--k-muted);
+    font-family: var(--k-font-mono);
+    font-size: 0.8rem;
+  }
+
+  .runs-list {
+    display: grid;
+    gap: 0.6rem;
+  }
+
+  .run {
+    align-items: start;
+    row-gap: 0;
+    padding: 1.1rem 1.25rem;
+    border: 1px solid var(--k-line);
+    border-radius: 8px;
+    background: var(--k-code-bg);
+  }
+
+  .run-name {
+    display: grid;
+    grid-template-columns: 2.9rem minmax(0, 1fr);
+    align-items: baseline;
+    padding-right: 1.5rem;
+    line-height: 1.35;
+  }
+
+  .run-id {
+    color: var(--k-muted);
+    font-family: var(--k-font-mono);
+    font-size: 0.85rem;
+  }
+
+  .run-title {
+    font-weight: 600;
+  }
+
+  .run-commit {
+    grid-column: 2;
+    color: var(--k-muted);
+    font-size: 0.88rem;
+  }
+
+  .job {
+    position: relative;
+    display: grid;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+
+  .job::after {
+    content: "";
+    position: absolute;
+    top: calc(var(--node) / 2 - 1px);
+    left: calc(var(--node) + 0.4rem);
+    right: 0.4rem;
+    height: 2px;
+    border-radius: 1px;
+    background:
+      linear-gradient(var(--k-add), var(--k-add)) no-repeat left / var(--fill, 0%) 100%,
+      var(--k-line);
+    transition: background-size 380ms ease-out;
+  }
+
+  .job:nth-of-type(4)::after {
+    content: none;
+  }
+
+  .job[data-state="ok"] {
+    --fill: 100%;
+  }
+
+  .job-node {
+    display: grid;
+    place-items: center;
+    width: var(--node);
+    height: var(--node);
+    border: 2px solid var(--k-line);
+    border-radius: 50%;
+    transition:
+      background-color 200ms,
+      border-color 200ms;
+  }
+
+  .job-node svg {
+    display: none;
+    width: 0.95rem;
+    height: 0.95rem;
+    fill: none;
+    stroke: var(--k-on-marker);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .job-node .job-flag {
+    stroke-width: 46;
+  }
+
+  .job[data-state="run"] .job-node {
+    border-color: var(--k-line);
+    border-top-color: var(--k-text);
+    animation: job-spin 700ms linear infinite;
+  }
+
+  .job[data-state="ok"] .job-node {
+    border-color: var(--k-add);
+    background: var(--k-add);
+  }
+
+  .job[data-state="ok"] .job-ok,
+  .job[data-state="flag"] .job-flag {
+    display: block;
+  }
+
+  .job[data-state="flag"] .job-node {
+    border-color: var(--k-mark-fill);
+    background: var(--k-mark-fill);
+    box-shadow: 0 0 0 5px var(--k-glow);
+  }
+
+  .job[data-state="held"] .job-node {
+    border-style: dashed;
+    border-color: var(--k-muted);
+  }
+
+  .job-text {
+    display: grid;
+    padding-right: 0.75rem;
+    font-size: 0.88rem;
+    line-height: 1.3;
+  }
+
+  .job-name {
+    display: none;
+    font-family: var(--k-font-mono);
+    font-size: 0.74rem;
+  }
+
+  .job-note {
+    color: var(--k-muted);
+    transition: opacity 200ms;
+  }
+
+  .job[data-state="wait"] .job-note,
+  .job[data-state="run"] .job-note {
+    opacity: 0;
+  }
+
+  .job[data-state="flag"] .job-note {
+    color: var(--k-text);
+    font-weight: 600;
+  }
+
+  .run-finding {
+    grid-column: 4 / -1;
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 420ms cubic-bezier(0.3, 0, 0.15, 1);
+  }
+
+  .run-finding[data-open] {
+    grid-template-rows: 1fr;
+  }
+
+  .run-finding-clip {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .comment {
+    display: grid;
+    gap: 0.55rem;
+    margin-top: 0.9rem;
+    padding: 0.9rem 1rem 1rem;
+    border-left: 4px solid var(--k-mark-fill);
+    background: var(--k-bg);
+  }
+
+  .comment-file {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 1rem;
+    color: var(--k-code-muted);
+    font-family: var(--k-font-mono);
+    font-size: 0.76rem;
+  }
+
+  .comment-line {
+    overflow-x: auto;
+    font-size: 0.82rem;
+  }
+
+  .comment-line code {
+    padding: 0.15em 0.35em;
+    border-radius: 2px;
+    background: var(--k-mark-fill);
+    color: var(--k-mark-ink);
+    white-space: nowrap;
+  }
+
+  .comment h3 {
+    font-size: 1rem;
+    font-weight: 650;
+    line-height: 1.35;
+  }
+
+  .comment-priority,
+  .comment-kind {
+    margin-right: 0.35em;
+    padding: 0.1em 0.45em;
+    border: 1px solid var(--k-mark-fill);
+    border-radius: 3px;
+    font-family: var(--k-font-mono);
+    font-size: 0.74em;
+    font-weight: 400;
+    vertical-align: 0.1em;
+  }
+
+  .comment-kind {
+    border-color: var(--k-del);
+    color: var(--k-del);
+  }
+
+  .comment-body {
+    color: var(--k-muted);
+    font-size: 0.92rem;
+    line-height: 1.45;
+  }
+
+  .comment-labels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    font-family: var(--k-font-mono);
+    font-size: 0.74rem;
+  }
+
+  .comment-labels span {
+    padding: 0.15em 0.5em;
+    border: 1px solid var(--k-line);
+    border-radius: 3px;
+  }
+
+  .comment-labels span:first-child {
+    border-color: var(--k-add);
+    color: var(--k-add);
+  }
+
+  .runs-again {
+    justify-self: start;
+    margin-top: 0.4rem;
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--k-line);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--k-text);
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 550;
+    cursor: pointer;
+  }
+
+  .runs-again:hover {
+    border-color: var(--k-text);
+  }
+
+  @keyframes job-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+
+  @media (max-width: 54rem) {
+    .runs-head {
+      display: none;
+    }
+
+    .run {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      row-gap: 0.9rem;
+    }
+
+    .run-name {
+      grid-column: 1 / -1;
+      padding-right: 0;
+    }
+
+    .job-name {
+      display: block;
+    }
+
+    .job-text {
+      padding-right: 0.4rem;
+      font-size: 0.8rem;
+    }
+
+    .run-finding {
+      grid-column: 1 / -1;
+    }
+
+    .comment {
+      margin-top: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .job::after,
+    .run-finding {
+      transition: none;
+    }
+  }
+</style>
