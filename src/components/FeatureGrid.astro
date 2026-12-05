@@ -10,69 +10,77 @@ const parts = [
 ];
 ---
 
-<ul class="grid">
-  <li>
-    <div class="mini" aria-hidden="true">
+<ul class="cards">
+  <li class="card">
+    <div class="card-stage" aria-hidden="true">
       <div class="panel">
         <p class="panel-name">AGENTS.md</p>
         <p class="rule-row"><span class="n">4</span><span class="bar" style="width:46%"></span></p>
         <p class="rule-row"><span class="n">5</span><span class="marked">Flow ids are in snake_case.</span></p>
         <p class="rule-row"><span class="n">6</span><span class="bar" style="width:62%"></span></p>
-        <p class="cite"><span class="tag">convention</span>The id partialRefund is camelCase.</p>
+        <p class="panel-foot"><span class="chip chip-mark">convention</span>partialRefund is camelCase</p>
       </div>
     </div>
-    <h3>Your rule files</h3>
-    <p>
-      A change that breaks a rule in your AGENTS.md or CLAUDE.md is reported as a finding. The finding cites the line of
-      the rule.
-    </p>
+    <div class="card-body">
+      <h3>Your rule files</h3>
+      <p>
+        A change that breaks a rule in your AGENTS.md or CLAUDE.md is reported as a finding. The finding cites the line
+        of the rule.
+      </p>
+    </div>
   </li>
-  <li>
-    <div class="mini" aria-hidden="true">
+  <li class="card">
+    <div class="card-stage" aria-hidden="true">
       <div class="panel">
         <p class="panel-name">.kerpeten/skills</p>
         <p class="skill-row"><span class="dot dot-on"></span>billing-code<span class="state">read</span></p>
         <p class="skill-row skill-off"><span class="dot"></span>http-clients<span class="state">not read</span></p>
         <p class="skill-row skill-off"><span class="dot"></span>migrations<span class="state">not read</span></p>
-        <p class="cite">The change touches src/billing.</p>
+        <p class="panel-foot">The change touches src/billing.</p>
       </div>
     </div>
-    <h3>Skills of your repository</h3>
-    <p>
-      A skill says how one part of your project is written. The reviewer reads a skill only when the change touches the
-      code it covers.
-    </p>
+    <div class="card-body">
+      <h3>Skills of your repository</h3>
+      <p>
+        A skill says how one part of your project is written. The reviewer reads a skill only when the change touches
+        the code it covers.
+      </p>
+    </div>
   </li>
-  <li>
-    <div class="mini" aria-hidden="true">
+  <li class="card">
+    <div class="card-stage" aria-hidden="true">
       <div class="panel">
         <p class="panel-name">tools of the models</p>
-        <p class="tool-list">{tools.map((tool) => <span class="tool">{tool}</span>)}</p>
-        <p class="tool-list">
-          <span class="tool tool-none">change a file</span>
-          <span class="tool tool-none">run a command</span>
+        <p class="chips">{tools.map((tool) => <span class="chip chip-ok">{tool}</span>)}</p>
+        <p class="chips">
+          <span class="chip chip-none">change a file</span>
+          <span class="chip chip-none">run a command</span>
         </p>
       </div>
     </div>
-    <h3>Read-only tools</h3>
-    <p>The models can read and search the files of your repository. They cannot change a file or run a command.</p>
+    <div class="card-body">
+      <h3>Read-only tools</h3>
+      <p>The models can read and search the files of your repository. They cannot change a file or run a command.</p>
+    </div>
   </li>
-  <li>
-    <div class="mini" aria-hidden="true">
+  <li class="card">
+    <div class="card-stage" aria-hidden="true">
       <div class="panel">
         <p class="slot"><span class="slot-role">reviewer</span><span class="slot-model">the model you pick</span></p>
         <p class="slot"><span class="slot-role">judge</span><span class="slot-model">another one, or the same</span></p>
-        <p class="tool-list">{providers.map((provider) => <span class="tool tool-plain">{provider}</span>)}</p>
+        <p class="chips">{providers.map((provider) => <span class="chip">{provider}</span>)}</p>
       </div>
     </div>
-    <h3>Any model</h3>
-    <p>
-      A local model on your machine, any model on OpenRouter, Anthropic, OpenAI, your ChatGPT plan, or another endpoint
-      that speaks one of their APIs.
-    </p>
+    <div class="card-body">
+      <h3>Any model</h3>
+      <p>
+        A local model on your machine, any model on OpenRouter, Anthropic, OpenAI, your ChatGPT plan, or another
+        endpoint that speaks one of their APIs.
+      </p>
+    </div>
   </li>
-  <li>
-    <div class="mini" aria-hidden="true">
+  <li class="card">
+    <div class="card-stage" aria-hidden="true">
       <div class="panel">
         <p class="panel-name">a large diff, in three sessions</p>
         {
@@ -85,89 +93,41 @@ const parts = [
             </p>
           ))
         }
-        <p class="cite">Test files get parts of their own.</p>
+        <p class="panel-foot">Test files get parts of their own.</p>
       </div>
     </div>
-    <h3>Large changes in parts</h3>
-    <p>
-      A large diff is split into parts, and a file is never split. Each part is reviewed in a session of its own,
-      several at the same time.
-    </p>
+    <div class="card-body">
+      <h3>Large changes in parts</h3>
+      <p>
+        A large diff is split into parts, and a file is never split. Each part is reviewed in a session of its own,
+        several at the same time.
+      </p>
+    </div>
   </li>
-  <li>
-    <div class="mini" aria-hidden="true">
-      <div class="panel panel-term">
-        <p class="term-line"><span class="term-prompt">$</span>kerpeten review</p>
-        <p class="term-error">kerpeten review: the reviewer API key is missing; set OPENROUTER_API_KEY</p>
-        <p class="cite">exit code 2</p>
+  <li class="card">
+    <div class="card-stage" aria-hidden="true">
+      <div class="panel">
+        <p class="panel-name">pull request #129</p>
+        <p class="commit-row commit-old"><span class="dot"></span>69435fe<span class="state">reviewed</span></p>
+        <p class="commit-row commit-old"><span class="dot"></span>3cb8481<span class="state">reviewed</span></p>
+        <p class="commit-row"><span class="dot dot-on"></span>a81c03e<span class="state">this run</span></p>
+        <p class="panel-foot">scope: incremental</p>
       </div>
     </div>
-    <h3>Errors you can see</h3>
-    <p>
-      A missing key, a cut input or a reached limit is reported. Kerpeten does not switch to another model on its own.
-    </p>
+    <div class="card-body">
+      <h3>Later runs review what is new</h3>
+      <p>
+        The first run reviews the whole pull request. A later run reviews only the commits that came after it, and does
+        not write a comment twice.
+      </p>
+    </div>
   </li>
 </ul>
 
 <style>
-  .grid {
-    display: grid;
-    border-top: 1px solid var(--k-line);
-    border-left: 1px solid var(--k-line);
-  }
-
-  .grid > li {
-    display: grid;
-    grid-template-rows: auto auto 1fr;
-    align-content: start;
-    gap: 0.5rem;
-    padding: clamp(1.25rem, 2.5vw, 2rem);
-    border-right: 1px solid var(--k-line);
-    border-bottom: 1px solid var(--k-line);
-  }
-
-  .grid h3 {
-    margin-top: 0.75rem;
-    font-size: 1.2rem;
-    font-weight: 650;
-    letter-spacing: -0.015em;
-  }
-
-  .grid > li > p {
-    color: var(--k-muted);
-  }
-
-  .mini {
-    display: grid;
-    align-items: center;
-    min-height: 11.5rem;
-  }
-
-  .panel {
-    display: grid;
-    gap: 0.5rem;
-    padding: 0.9rem 1rem;
-    border: 1px solid var(--k-line);
-    border-radius: 6px;
-    background: var(--k-code-bg);
-    font-family: var(--k-font-mono);
-    font-size: 0.76rem;
-    line-height: 1.4;
-  }
-
-  .panel-name,
-  .cite {
-    color: var(--k-code-muted);
-  }
-
-  .cite {
-    padding-top: 0.55rem;
-    border-top: 1px solid var(--k-line);
-  }
-
   .rule-row {
     display: grid;
-    grid-template-columns: 1.4rem minmax(0, 1fr);
+    grid-template-columns: 1.5rem minmax(0, 1fr);
     align-items: center;
     justify-items: start;
   }
@@ -190,34 +150,16 @@ const parts = [
     color: var(--k-mark-ink);
   }
 
-  .tag {
-    margin-right: 0.6em;
-    padding: 0.05em 0.4em;
-    border: 1px solid var(--k-mark-fill);
-    border-radius: 3px;
-    color: var(--k-text);
-  }
-
-  .skill-row {
+  .skill-row,
+  .commit-row {
     display: grid;
-    grid-template-columns: 1rem minmax(0, 1fr) auto;
+    grid-template-columns: 1.1rem minmax(0, 1fr) auto;
     align-items: center;
   }
 
-  .skill-off {
+  .skill-off,
+  .commit-old {
     color: var(--k-code-muted);
-  }
-
-  .dot {
-    width: 0.5rem;
-    height: 0.5rem;
-    border: 1px solid var(--k-muted);
-    border-radius: 50%;
-  }
-
-  .dot-on {
-    border-color: var(--k-mark-fill);
-    background: var(--k-mark-fill);
   }
 
   .state {
@@ -228,34 +170,19 @@ const parts = [
     color: var(--k-add);
   }
 
-  .tool-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
+  .commit-row:not(.commit-old) .state {
+    color: var(--k-mark-fill);
   }
 
-  .tool {
-    padding: 0.15em 0.5em;
-    border: 1px solid var(--k-add);
-    border-radius: 3px;
-    color: var(--k-add);
-  }
-
-  .tool-none {
-    border-style: dashed;
-    border-color: var(--k-line);
-    color: var(--k-code-muted);
-    text-decoration: line-through;
-  }
-
-  .tool-plain {
-    border-color: var(--k-line);
-    color: var(--k-text);
+  .commit-old .dot {
+    border-color: var(--k-add);
+    background: var(--k-add);
+    opacity: 0.7;
   }
 
   .slot {
     display: grid;
-    grid-template-columns: 4.6rem minmax(0, 1fr);
+    grid-template-columns: 4.8rem minmax(0, 1fr);
     align-items: center;
   }
 
@@ -271,7 +198,7 @@ const parts = [
 
   .part-row {
     display: grid;
-    grid-template-columns: 3.4rem minmax(0, 1fr);
+    grid-template-columns: 3.6rem minmax(0, 1fr);
     align-items: center;
   }
 
@@ -302,31 +229,5 @@ const parts = [
   .part-tests span {
     background: var(--k-mark-fill);
     opacity: 0.9;
-  }
-
-  .term-line {
-    color: var(--k-code-text);
-  }
-
-  .term-prompt {
-    margin-right: 0.7em;
-    color: var(--k-code-muted);
-  }
-
-  .term-error {
-    color: var(--k-del);
-    overflow-wrap: anywhere;
-  }
-
-  @media (min-width: 40rem) {
-    .grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  @media (min-width: 62rem) {
-    .grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
   }
 </style>

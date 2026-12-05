@@ -79,13 +79,13 @@ const cardRows = rows.map((row, index) => {
 const inStrands = cardRows.flatMap((row, index) =>
   [-4, 3].map((shift, twin) => {
     const fromY = row.y + 2 + shift;
-    const toY = CENTER_Y + (index - (cardRows.length - 1) / 2) * 1.5 + shift * 0.2;
     const fromX = CARD_X + CARD_WIDTH;
     const order = index * 2 + twin;
+    const pull = 70 + ((order * 13) % 9) * 9;
 
     return {
       kind: row.kind,
-      d: `M${fromX},${fromY} C${fromX + 110 + twin * 24},${fromY} ${REVIEWER_X - 110},${toY} ${REVIEWER_X},${toY}`,
+      d: `M${fromX},${fromY} C${fromX + 110 + twin * 24},${fromY} ${REVIEWER_X - pull},${CENTER_Y} ${REVIEWER_X},${CENTER_Y}`,
       seconds: 3.4 + ((order * 7) % 5) * 0.35,
       delay: -((order * 11) % 17) * 0.31,
     };

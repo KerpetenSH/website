@@ -21,7 +21,7 @@ bun run dev
 
 | Address | File |
 | --- | --- |
-| `/` | `src/pages/index.astro`, the start page; its background is `src/components/CodeField.astro`, its three pictures are `ReviewFlow.astro` (how a review runs), `PipelineRuns.astro` (three runs of a pipeline) and `FeatureGrid.astro` in the same folder; `src/highlight.ts` colors the workflow example at build time, in the themes of the docs |
+| `/` | `src/pages/index.astro`, the start page; its background is `src/components/CodeField.astro`, its three pictures are `ReviewFlow.astro` (how a review runs), `PipelineRuns.astro` (three runs of a pipeline) and `FeatureGrid.astro` in the same folder, and `SetupSteps.astro` shows the three steps of a pipeline setup |
 | `/docs/` | `src/content/docs/docs/index.md`, the Getting started page |
 | `/docs/<name>/` | `src/content/docs/docs/<name>.md`, or `<name>/index.md` |
 | `/llms.txt`, `/llms-full.txt`, `/raw/...` | Written by `scripts/generate-llms.ts` before every build; not in git |
@@ -50,7 +50,6 @@ The text of the page. It has no `# ` heading of its own: the title is shown as t
 - Link to another page with its address, such as `[Configuration](/docs/configuration/#limits)`. The build stops when the page or the heading is not there.
 - Link to a file of Kerpeten with its full address, such as `https://github.com/KerpetenSH/kerpeten/blob/master/RELEASING.md`.
 - For a new page, add the file, then add its address without the slashes at the ends, such as `"docs/ci/gitlab-ci"`, to its section in `DOC_SECTIONS`.
-- The start page shows the first `yaml` example of `docs/ci/github-actions.md`, so keep the main workflow first on that page.
 - The start page and the Getting started page repeat some facts: the install command, the providers, the steps of a review, the status note. Change both when one of these changes.
 
 ## Animations

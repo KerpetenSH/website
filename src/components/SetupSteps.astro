@@ -1,0 +1,124 @@
+---
+const fileRows = [
+  { indent: 0, dashes: [26, 34] },
+  { indent: 0, dashes: [18] },
+  { indent: 1, dashes: [40, 22] },
+  { indent: 1, dashes: [30, 46, 18] },
+];
+---
+
+<ol class="cards setup-steps">
+  <li class="card">
+    <div class="card-stage" aria-hidden="true">
+      <div class="panel">
+        <p class="panel-name">repository secrets</p>
+        <p class="secret-row">
+          <span>OPENROUTER_API_KEY</span>
+          <span class="secret-value">••••••••••••</span>
+        </p>
+        <p class="panel-foot">The key of the model provider you picked.</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>Store the key of your models</h3>
+      <p>As a secret of the repository or the project. The pipeline hands it to the review job.</p>
+    </div>
+  </li>
+  <li class="card">
+    <div class="card-stage" aria-hidden="true">
+      <div class="panel">
+        <p class="panel-name">.github/workflows/review.yml</p>
+        {
+          fileRows.map((row) => (
+            <p class="file-row" style={`padding-left:${row.indent * 0.9}rem`}>
+              {row.dashes.map((width) => <span class="bar" style={`width:${width}%`} />)}
+            </p>
+          ))
+        }
+        <p class="file-row file-real" style="padding-left:1.8rem"><span class="marked">kerpeten review</span></p>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>Add one file</h3>
+      <p>A workflow for GitHub Actions or a job for GitLab CI. Copy it from the docs and commit it.</p>
+    </div>
+  </li>
+  <li class="card">
+    <div class="card-stage" aria-hidden="true">
+      <div class="panel">
+        <p class="panel-name">pull request #129</p>
+        <p class="result-row"><span class="chip chip-mark">P1</span>comment on line 10</p>
+        <p class="result-row"><span class="chip">P2</span>in the summary comment</p>
+        <p class="result-row"><span class="chip">P2</span>in the summary comment</p>
+        <p class="panel-foot">1 line comment, 2 in the summary</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>Open a pull request</h3>
+      <p>
+        Every pull request gets its review. The findings are comments on it, and they are also in the job log and on
+        the summary page of the run.
+      </p>
+    </div>
+  </li>
+</ol>
+
+<style>
+  .setup-steps {
+    counter-reset: step;
+  }
+
+  .setup-steps .card {
+    counter-increment: step;
+  }
+
+  .setup-steps h3::before {
+    content: counter(step);
+    margin-right: 0.6rem;
+    color: var(--k-muted);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .secret-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.2rem 1rem;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid var(--k-line);
+    border-radius: 4px;
+  }
+
+  .secret-value {
+    color: var(--k-code-muted);
+    letter-spacing: 0.1em;
+  }
+
+  .file-row {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 1.1em;
+  }
+
+  .bar {
+    height: 0.3rem;
+    border-radius: 0.15rem;
+    background: var(--k-muted);
+    opacity: 0.35;
+  }
+
+  .marked {
+    padding: 0.1em 0.4em;
+    border-radius: 2px;
+    background: var(--k-mark-fill);
+    color: var(--k-mark-ink);
+  }
+
+  .result-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+</style>

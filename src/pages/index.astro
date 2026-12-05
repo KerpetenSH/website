@@ -4,9 +4,8 @@ import CopyButton from "../components/CopyButton.astro";
 import FeatureGrid from "../components/FeatureGrid.astro";
 import PipelineRuns from "../components/PipelineRuns.astro";
 import ReviewFlow from "../components/ReviewFlow.astro";
-import githubActionsPage from "../content/docs/docs/ci/github-actions.md?raw";
+import SetupSteps from "../components/SetupSteps.astro";
 import { docLink } from "../doc-links.ts";
-import { highlightLines } from "../highlight.ts";
 import Page from "../layouts/Page.astro";
 import { KERPETEN_URL, KIT_URL } from "../navigation.ts";
 
@@ -17,12 +16,6 @@ const gitlabCi = await docLink("docs/ci/gitlab-ci");
 const kit = await docLink("docs/harness-kit");
 
 const install = "npm install -g kerpeten";
-
-const workflow = /```yaml[^\n]*\n([\s\S]*?)\n```/.exec(githubActionsPage)?.[1];
-
-if (workflow === undefined) throw new Error("docs/ci/github-actions.md has no yaml example for the start page");
-
-const workflowLines = await highlightLines(workflow, "yaml");
 
 const stages = [
   { name: "Change", text: "Kerpeten takes the diff between the base and your last commit." },
@@ -96,21 +89,14 @@ const stages = [
       >.
     </p>
     <div class="setup">
-      <div class="setup-text">
+      <div class="setup-head">
         <h3>Add it to your pipeline</h3>
-        <p>
-          This workflow reviews every pull request and writes the findings to it as comments. They are also in the job
-          log and on the summary page of the run.
-        </p>
         <p class="setup-links">
-          <a class="plain" href={githubActions.href}>GitHub Actions</a>
-          <a class="plain" href={gitlabCi.href}>GitLab CI</a>
+          <a class="plain" href={githubActions.href}>The workflow for GitHub Actions</a>
+          <a class="plain" href={gitlabCi.href}>The job for GitLab CI</a>
         </p>
       </div>
-      <figure class="file">
-        <figcaption>.github/workflows/review.yml</figcaption>
-        <pre><code>{workflowLines.map((line) => (<>{line.map((token) => <span class="tok" style={token.style}>{token.content}</span>)}{"\n"}</>))}</code></pre>
-      </figure>
+      <SetupSteps />
     </div>
   </section>
 

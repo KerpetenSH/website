@@ -288,20 +288,6 @@ pre {
   font-weight: 500;
 }
 
-.tok {
-  color: var(--tl);
-}
-
-:root[data-theme="dark"] .tok {
-  color: var(--td);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .tok {
-    color: var(--td);
-  }
-}
-
 .caption {
   max-width: 46rem;
   margin-top: 1rem;
@@ -364,24 +350,25 @@ pre {
   font-variant-numeric: tabular-nums;
 }
 
-.stages p,
-.setup-text p {
+.stages p {
   color: var(--k-muted);
 }
 
 .setup {
   display: grid;
-  gap: 1.75rem;
-  margin-top: clamp(1rem, 3vw, 2.5rem);
+  gap: 1.5rem;
+  margin-top: clamp(1.5rem, 4vw, 3.5rem);
 }
 
-.setup-text {
-  display: grid;
-  gap: 0.9rem;
-  align-content: start;
+.setup-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
 }
 
-.setup-text h3 {
+.setup-head h3 {
   font-size: clamp(1.3rem, 1.15rem + 0.6vw, 1.6rem);
   font-weight: 650;
   line-height: 1.15;
@@ -394,28 +381,118 @@ pre {
   gap: 0.75rem 1.5rem;
 }
 
-.file {
-  min-width: 0;
+.cards {
+  display: grid;
+  gap: 1rem;
+}
+
+.card {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
   border: 1px solid var(--k-line);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--k-code-bg);
   overflow: hidden;
 }
 
-.file figcaption {
-  padding: 0.6rem 1rem;
+.card-stage {
+  display: grid;
+  align-items: center;
+  min-height: 13.5rem;
+  padding: 1.5rem;
   border-bottom: 1px solid var(--k-line);
-  color: var(--k-code-muted);
-  font-family: var(--k-font-mono);
-  font-size: 0.8rem;
+  background:
+    radial-gradient(20rem 11rem at 88% -10%, var(--k-glow), transparent 70%),
+    radial-gradient(var(--k-line) 1px, transparent 1.5px) 0 0 / 15px 15px,
+    var(--k-bg);
 }
 
-.file pre {
-  padding: 1rem;
-  overflow-x: auto;
-  color: var(--k-code-text);
-  font-size: 0.82rem;
-  line-height: 1.65;
+.card-body {
+  display: grid;
+  align-content: start;
+  gap: 0.45rem;
+  padding: 1.25rem 1.5rem 1.6rem;
+}
+
+.card-body h3 {
+  font-size: 1.2rem;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.card-body p {
+  color: var(--k-muted);
+}
+
+.panel {
+  display: grid;
+  gap: 0.55rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--k-line);
+  border-top: 2px solid var(--k-mark-fill);
+  border-radius: 6px;
+  background: var(--k-code-bg);
+  box-shadow: 0 16px 30px -22px rgb(0 0 0 / 0.55);
+  font-family: var(--k-font-mono);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.panel-name,
+.panel-foot {
+  color: var(--k-code-muted);
+}
+
+.panel-foot {
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--k-line);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.chip {
+  padding: 0.15em 0.5em;
+  border: 1px solid var(--k-line);
+  border-radius: 3px;
+  color: var(--k-text);
+}
+
+.panel-foot .chip {
+  margin-right: 0.6em;
+}
+
+.chip-mark {
+  border-color: var(--k-mark-fill);
+}
+
+.chip-ok {
+  border-color: var(--k-add);
+  color: var(--k-add);
+}
+
+.chip-none {
+  border-style: dashed;
+  color: var(--k-code-muted);
+  text-decoration: line-through;
+}
+
+.dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1px solid var(--k-muted);
+  border-radius: 50%;
+}
+
+.dot-on {
+  border-color: var(--k-mark-fill);
+  background: var(--k-mark-fill);
 }
 
 .close {
@@ -456,7 +533,8 @@ pre {
 }
 
 @media (min-width: 46rem) {
-  .stages {
+  .stages,
+  .cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -484,9 +562,8 @@ pre {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  .setup {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: 3.5rem;
+  .cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
