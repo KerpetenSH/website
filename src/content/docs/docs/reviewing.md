@@ -749,14 +749,14 @@ The judge has its own [limits](/docs/configuration/#limits) beside the reviewer'
 
 ### What the judge marks
 
-The judge marks facts about each finding. It never gives a priority or a score: Kerpeten works those out from the facts with [fixed rules](/docs/configuration/#scoring), so the same facts always give the same result.
+The judge asks one question of every finding, whether the defect is real, and then says what kind of defect it is. Every finding gets the same check: a finding does not say how sure the reviewer was. The judge marks facts about each finding. It never gives a priority or a score: Kerpeten works those out from the facts with [fixed rules](/docs/configuration/#scoring), so the same facts always give the same result.
 
 | Label | The question | Values |
 | --- | --- | --- |
+| `verdict` | Is the defect real? | `verified`, `unverified`, `refuted` |
 | `impact` | What goes wrong? | `security_vuln`, `data_loss`, `broken_core`, `broken`, `security_hardening`, `degraded`, `cosmetic` |
 | `trigger` | When does it happen? | `normal`, `unusual`, `unknown` (`n/a` for `cosmetic`) |
 | `fix_effort` | How big is the fix? | `easy`, `hard` (`n/a` for `cosmetic`) |
-| `verdict` | What does the code show? | `verified`, `unverified`, `refuted` |
 | `origin` | Did this change bring it? | `introduced`, `pre_existing`, `unknown` |
 
 Three short sentences keep a label honest:
