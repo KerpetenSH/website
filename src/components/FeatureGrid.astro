@@ -14,7 +14,9 @@ const parts = [
   <li class="card">
     <div class="card-stage" aria-hidden="true">
       <div class="panel">
-        <p class="panel-name">AGENTS.md</p>
+        <p class="panel-name rule-files">
+          <span class="rule-file-open">AGENTS.md</span><span>CLAUDE.md</span><span>REVIEW.md</span>
+        </p>
         <p class="rule-row"><span class="n">4</span><span class="bar" style="width:46%"></span></p>
         <p class="rule-row"><span class="n">5</span><span class="marked">Flow ids are in snake_case.</span></p>
         <p class="rule-row"><span class="n">6</span><span class="bar" style="width:62%"></span></p>
@@ -24,8 +26,8 @@ const parts = [
     <div class="card-body">
       <h3>Your rule files</h3>
       <p>
-        A change that breaks a rule in your AGENTS.md or CLAUDE.md is reported as a finding. The finding cites the line
-        of the rule.
+        A change that breaks a rule in your AGENTS.md or CLAUDE.md is a finding that cites the line of the rule. A
+        REVIEW.md says what a review looks at and what it leaves out.
       </p>
     </div>
   </li>
@@ -125,6 +127,17 @@ const parts = [
 </ul>
 
 <style>
+  .rule-files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 1rem;
+  }
+
+  .rule-file-open {
+    color: var(--k-code-text);
+    box-shadow: 0 2px 0 var(--k-mark-fill);
+  }
+
   .rule-row {
     display: grid;
     grid-template-columns: 1.5rem minmax(0, 1fr);
