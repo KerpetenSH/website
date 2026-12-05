@@ -1,0 +1,246 @@
+---
+const tools = ["read_file", "list_dir", "grep", "glob", "read_skill"];
+
+const providers = ["Ollama", "LM Studio", "llama.cpp", "OpenRouter", "Anthropic", "OpenAI", "ChatGPT plan"];
+
+const parts = [
+  { name: "part 1", kind: "code", files: [5, 8, 4, 6, 3] },
+  { name: "part 2", kind: "code", files: [7, 4, 9, 5] },
+  { name: "part 3", kind: "tests", files: [6, 6, 4] },
+];
+---
+
+<ul class="cards">
+  <li class="card">
+    <div class="card-stage" aria-hidden="true">
+      <div class="panel">
+        <p class="panel-name rule-files">
+          <span class="rule-file-open">AGENTS.md</span><span>CLAUDE.md</span><span>REVIEW.md</span>
+        </p>
+        <p class="rule-row"><span class="n">4</span><span class="bar" style="width:46%"></span></p>
+        <p class="rule-row"><span class="n">5</span><span class="marked">Flow ids are in snake_case.</span></p>
+        <p class="rule-row"><span class="n">6</span><span class="bar" style="width:62%"></span></p>
+        <p class="panel-foot"><span class="chip chip-mark">convention</span>partialRefund is camelCase</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>Your rule files</h3>
+      <p>
+        A change that breaks a rule in your AGENTS.md or CLAUDE.md is a finding that cites the line of the rule. A
+        REVIEW.md says what a review looks at and what it leaves out.
+      </p>
+    </div>
+  </li>
+  <li class="card">
+    <div class="card-stage" aria-hidden="true">
+      <div class="panel">
+        <p class="panel-name">.kerpeten/skills</p>
+        <p class="skill-row"><span class="dot dot-on"></span>billing-code<span class="state">read</span></p>
+        <p class="skill-row skill-off"><span class="dot"></span>http-clients<span class="state">not read</span></p>
+        <p class="skill-row skill-off"><span class="dot"></span>migrations<span class="state">not read</span></p>
+        <p class="panel-foot">The change touches src/billing.</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>Skills of your repository</h3>
+      <p>
+        A skill says how one part of your project is written. The reviewer reads a skill only when the change touches
+        the code it covers.
+      </p>
+    </div>
+  </li>
+  <li class="card">
+    <div class="card-stage" aria-hidden="true">
+      <div class="panel">
+        <p class="panel-name">tools of the models</p>
+        <p class="chips">{tools.map((tool) => <span class="chip chip-ok">{tool}</span>)}</p>
+        <p class="chips">
+          <span class="chip chip-none">change a file</span>
+          <span class="chip chip-none">run a command</span>
+        </p>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>Read-only tools</h3>
+      <p>The models can read and search the files of your repository. They cannot change a file or run a command.</p>
+    </div>
+  </li>
+  <li class="card">
+    <div class="card-stage" aria-hidden="true">
+      <div class="panel">
+        <p class="slot"><span class="slot-role">reviewer</span><span class="slot-model">the model you pick</span></p>
+        <p class="slot"><span class="slot-role">judge</span><span class="slot-model">another one, or the same</span></p>
+        <p class="chips">{providers.map((provider) => <span class="chip">{provider}</span>)}</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>Any model</h3>
+      <p>
+        A local model on your machine, any model on OpenRouter, Anthropic, OpenAI, your ChatGPT plan, or another
+        endpoint that speaks one of their APIs.
+      </p>
+    </div>
+  </li>
+  <li class="card">
+    <div class="card-stage" aria-hidden="true">
+      <div class="panel">
+        <p class="panel-name">a large diff, in three sessions</p>
+        {
+          parts.map((part) => (
+            <p class="part-row">
+              <span class="part-name">{part.name}</span>
+              <span class={`part-files part-${part.kind}`}>
+                {part.files.map((size) => <span style={`flex-grow:${size}`} />)}
+              </span>
+            </p>
+          ))
+        }
+        <p class="panel-foot">Test files get parts of their own.</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>Large changes in parts</h3>
+      <p>
+        A large diff is split into parts, and a file is never split. Each part is reviewed in a session of its own,
+        several at the same time.
+      </p>
+    </div>
+  </li>
+  <li class="card">
+    <div class="card-stage" aria-hidden="true">
+      <div class="panel">
+        <p class="panel-name">pull request #129</p>
+        <p class="commit-row commit-old"><span class="dot"></span>69435fe<span class="state">reviewed</span></p>
+        <p class="commit-row commit-old"><span class="dot"></span>3cb8481<span class="state">reviewed</span></p>
+        <p class="commit-row"><span class="dot dot-on"></span>a81c03e<span class="state">this run</span></p>
+        <p class="panel-foot">scope: incremental</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>Later runs review what is new</h3>
+      <p>
+        The first run reviews the whole pull request. A later run reviews only the commits that came after it, and does
+        not write a comment twice.
+      </p>
+    </div>
+  </li>
+</ul>
+
+<style>
+  .rule-files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 1rem;
+  }
+
+  .rule-file-open {
+    color: var(--k-code-text);
+    box-shadow: 0 2px 0 var(--k-mark-fill);
+  }
+
+  .rule-row {
+    display: grid;
+    grid-template-columns: 1.5rem minmax(0, 1fr);
+    align-items: center;
+    justify-items: start;
+  }
+
+  .n {
+    color: var(--k-code-muted);
+  }
+
+  .bar {
+    height: 0.3rem;
+    border-radius: 0.15rem;
+    background: var(--k-muted);
+    opacity: 0.35;
+  }
+
+  .marked {
+    padding: 0.1em 0.4em;
+    border-radius: 2px;
+    background: var(--k-mark-fill);
+    color: var(--k-mark-ink);
+  }
+
+  .skill-row,
+  .commit-row {
+    display: grid;
+    grid-template-columns: 1.1rem minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .skill-off,
+  .commit-old {
+    color: var(--k-code-muted);
+  }
+
+  .state {
+    color: var(--k-code-muted);
+  }
+
+  .skill-row:not(.skill-off) .state {
+    color: var(--k-add);
+  }
+
+  .commit-row:not(.commit-old) .state {
+    color: var(--k-mark-fill);
+  }
+
+  .commit-old .dot {
+    border-color: var(--k-add);
+    background: var(--k-add);
+    opacity: 0.7;
+  }
+
+  .slot {
+    display: grid;
+    grid-template-columns: 4.8rem minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .slot-role {
+    color: var(--k-code-muted);
+  }
+
+  .slot-model {
+    padding: 0.2em 0.55em;
+    border: 1px solid var(--k-line);
+    border-radius: 3px;
+  }
+
+  .part-row {
+    display: grid;
+    grid-template-columns: 3.6rem minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .part-name {
+    color: var(--k-code-muted);
+  }
+
+  .part-files {
+    display: flex;
+    gap: 3px;
+    height: 0.6rem;
+  }
+
+  .part-files span {
+    border-radius: 2px;
+    background: var(--k-text);
+    opacity: 0.55;
+  }
+
+  .part-row:nth-of-type(3) .part-files {
+    width: 78%;
+  }
+
+  .part-tests {
+    width: 56%;
+  }
+
+  .part-tests span {
+    background: var(--k-mark-fill);
+    opacity: 0.9;
+  }
+</style>
