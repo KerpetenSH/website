@@ -266,12 +266,12 @@ With the kit's model adapters, a failure of the model does not make `harness.run
 - a call outside a run, or in a run no workflow started,
 - limits that are not valid,
 - a model adapter whose session has no `closingAnswer`, such as a wrapper that does not forward it; see [An adapter of your own](/docs/harness-kit/models/#an-adapter-of-your-own),
-- a run with assignments or a `contextWindow` whose session has no `send`, `summarize` or `restart`, and assignments given to `run`, which has no notebook,
+- a run with assignments or a `contextWindow` whose session has no `send`, `summarize`, `restart` or `recent`, and assignments given to `run`, which has no notebook,
 - a run that has failed because a run component could not be built.
 
 ## A long piece of work in one session
 
-One run can do work that is too large for one request. Three things make that possible: a notebook keeps what the model finds outside the session, the work is given piece by piece, and the session is compacted when it fills the context window of the model.
+One run can do work that is too large for one request. Three things make that possible: a notebook keeps what the model finds outside the session, the work is given piece by piece, and the session is compacted before it fills the context window of the model.
 
 ### A notebook
 
@@ -322,6 +322,7 @@ The first assignment is sent with the context. Each later one is sent when the o
 |---|---|
 | `text` | The user message. |
 | `background` | Optional. A longer text that assignments in a row share. It is sent before the first of them and not again while the next ones name the same text. |
+| `fresh` | Optional. `true` starts the assignment from the start of the session; see [Fresh assignments](#fresh-assignments). |
 | `key` | Optional. The notebook key of the assignment's answer. The key is the assignment's own: while another assignment is open, a call that writes or removes a note under it is refused with an error the model reads, which names the key of the open assignment. |
 | `log` | Optional. Fields that every log line of the run carries while the assignment is open. |
 
@@ -336,21 +337,73 @@ The first assignment is sent with the context. Each later one is sent when the o
 
 A model step that fails, or the step deadline, ends the run. The assignments after the open one are not given and have no entry.
 
+### Fresh assignments
+
+An assignment with `fresh: true` starts from the start of the session. Every message after the context is dropped, without a summary and without a model call, and the model sees the context, the assignment's `background` and its `text`:
+
+```ts
+const assignments = findings.map((finding) => ({
+  background: diff,
+  text: finding.text,
+  key: finding.key,
+  fresh: true,
+}));
+```
+
+- Use it for pieces of work that must not lean on each other. The model sees each one as a session of its own would.
+- The context and a `background` that assignments share are the same for each of them, so the provider reads both from its prompt cache.
+- The notebook keeps its notes, and `run.assignments` has an entry for each assignment as before.
+
 ### Compaction
 
-`contextWindow` in the options is the size of the model's context window in tokens. With it the harness compacts the session:
+`contextWindow` in the options is the size of the model's context window in tokens. With it the harness compacts the session before it is full.
 
-1. After a model step whose input and output tokens reach 80% of the window (`HarnessBase.COMPACT_AT`), the harness asks the model for a summary of its work so far.
-2. The session goes on with the context, the open assignment with its background, and the summary. Every other message is dropped.
+**When.** After every model step the harness takes the size of the session from two things: the input and output tokens the provider counted for the step, and the tool results the step has not seen, counted at 3 characters a token (`ContextGauge`). The session is compacted before a request, or before the next assignment, that would not leave the reserve free. The reserve is 15% of the window, and 16,000 tokens at least for a window of 32,000 tokens or more.
+
+**How.** `SessionCompactor` makes a checkpoint:
+
+1. The model writes a summary under fixed headings. The call sees the whole session unchanged, so it reads the session from the prompt cache.
+2. The session goes on with the context, the `background` of the open assignment, the assignment and the checkpoint. Every other message is dropped.
+
+The checkpoint is one message. It holds what the harness knows by itself, the summary, and the last steps of the session as plain text, at most 30,000 characters of them (`SessionCompactor.KEPT_CHARS`), so the model does not lose what it was just looking at.
+
+**What a harness keeps.** `compaction` in the options says what the summary must hold:
+
+```ts
+import type { Compaction } from "@kerpetensh/harness-kit";
+
+const compaction: Compaction = {
+  instructions: [
+    "## Checked\nThe files you are done with, and what each one showed.",
+    "## Open\nWhat you still want to look at, the next step first.",
+  ].join("\n\n"),
+  headings: ["## Checked", "## Open"],
+  facts: () => `## Files read\n${filesRead.join("\n")}`,
+};
+
+const run = await harness.runWithNotes(request, { ...options, assignments, contextWindow, compaction }, notes);
+```
+
+| Field | What it is |
+|---|---|
+| `instructions` | What the model is asked to write: the headings, each with a line that says what belongs under it. |
+| `headings` | The headings a summary must hold. A summary with none of them is asked for once more and then counts as failed. |
+| `facts` | Optional. A function that gives a text the harness writes itself for every checkpoint, such as a list of the files read. It stands before the summary. Left out, a run with a notebook puts the list of its notes there. |
+
+Without `compaction` the kit's own four headings are used (`SessionCompactor.DEFAULT`): `## Done`, `## Found out`, `## Ruled out` and `## Open`.
+
+**A request that is too long.** A model step the provider refuses as too long is answered with a compaction, with or without a `contextWindow`, and the step is made again. The summary request then sends the session after its stable start as a text record that is shortened to 85%, 70%, 50% and 35% of the session, one after the other while the provider still refuses it (`SessionCompactor.SHRINK_STEPS`). Old tool results are cut first, then left out, then the oldest steps go.
 
 - The notebook is no part of the session, so its notes outlive every compaction.
+- A second compaction asks for a new summary made from the checkpoint and the work since.
+- The `background` of an assignment is the stable start of its session. `AiSdkSession` keeps a prompt cache mark at its end, so a request after a compaction or after a fresh assignment reads the background from the cache.
 - `run.compactions` counts them, and the log has `session compacted` each time.
-- A summary call that fails ends the run with `model_error`, or `time_budget` when the deadline cut it, and the `error` `the session could not be compacted: <error>`.
-- A session that is over the limit again at the first step after a compaction ends the run with `model_error`: what is kept does not fit the window.
-- A model step without token counts cannot be measured. A warning says so once, and the session is not compacted.
+- A compaction that gives no checkpoint ends the run with `model_error`, or `time_budget` when the deadline cut it, and the `error` `the session could not be compacted: <error>`.
+- A session that does not leave the reserve free at the first step after a compaction ends the run with `model_error`: what is kept does not fit the window. So does a request the provider refuses as too long right after a compaction.
+- A model step without token counts cannot be measured. A warning says so once, and the size of the session stays as it was counted last.
 - A provider adapter can ask the provider for the size; see [A provider adapter of your own](/docs/harness-kit/models/#a-provider-adapter-of-your-own).
 
-A run with assignments or a `contextWindow` needs a session with `send`, `summarize` and `restart`; see [An adapter of your own](/docs/harness-kit/models/#an-adapter-of-your-own). The sessions of the kit's adapters have them.
+A run with assignments or a `contextWindow` needs a session with `send`, `summarize`, `restart` and `recent`; see [An adapter of your own](/docs/harness-kit/models/#an-adapter-of-your-own). The sessions of the kit's adapters have them.
 
 ## What a harness logs
 
@@ -362,15 +415,16 @@ The harness writes to the `log` of its options. It uses `info` and `warn`; `debu
 | `info` | `model step` | After each model step, with its time and token counts, `cache_read_tokens` and `cache_write_tokens` among them. |
 | `info` | `notebook call` | After each call of a notebook tool, with the tool and whether it went well. |
 | `info` | `notebook read` | At the end of a run with a notebook, with the number of notes. |
-| `info` | `session compacted` | After each [compaction](#compaction), with their number and the token counts of the summary call. |
+| `info` | `session compacted` | After each [compaction](#compaction), with their number in `compactions`, the `cause` (`size` or `refused`), the size of the session in `held_tokens`, the share a shortened summary request was cut to in `shrink`, the number of `summary_calls` and the token counts of the last one. |
 | `info` | `closing step is no answer` | The text the model ended the tool phase with did not fit `output`, with the error. The final call follows. |
 | `info` | `final answer` | After the final answer, with its `source`, its time, the number of tries and the token counts, `cache_read_tokens` and `cache_write_tokens` among them. `source` is `closing_step` or `final_call`. For `closing_step`, `attempts` is 1 and the counts are those of the closing step, which the run's usage counts once, as a model step. |
 | `warn` | `tool call timed out` | A tool call had not ended at the step deadline. |
 | `warn` | `tool call refused` | The model wrote a call that could not be run. |
 | `warn` | `tool call cut off` | The model's answer ended in the middle of a call. |
 | `warn` | `model step failed` | A model call of the tool phase failed. |
-| `warn` | `compaction failed` | The summary call of a compaction failed. |
-| `warn` | `model step without token counts, so the session cannot be compacted` | Once, for a run with a `contextWindow` whose model step gave no counts. |
+| `warn` | `model step refused as too long` | The provider refused a model step as too long. A compaction follows. |
+| `warn` | `compaction failed` | A compaction gave no checkpoint, with the `kind` and the error. |
+| `warn` | `model step without token counts, so the size of the session is not known` | Once, for a run with a `contextWindow` whose model step gave no counts. |
 | `warn` | `agent stopped early` | The tool phase ended for a reason, which the fields name. |
 | `warn` | `final answer failed` | The final answer failed. |
 

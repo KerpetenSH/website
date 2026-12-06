@@ -212,17 +212,21 @@ A session has three methods:
 | `finalize(request, output, signal)` | Asks for the final answer and reads it by the zod schema `output`. |
 | `closingAnswer(output)` | The text the model ended the tool phase with, checked against `output`: `ok: true` with the `value`, or `ok: false` with the `error`, each with the `usage` of that step. `undefined` when the session has none to offer. |
 
-`runTools` and `finalize` give an outcome and do not throw for a model failure: `ok: false` comes with a `kind` (`model_error`, `aborted`, and for the final answer also `invalid_output`) and the error text.
+`runTools` and `finalize` give an outcome and do not throw for a model failure: `ok: false` comes with a `kind` (`model_error`, `aborted`, for a model step also `context_overflow`, and for the final answer also `invalid_output`) and the error text.
 
-A session can have three more methods. A run with [assignments or a context window](/docs/harness-kit/harnesses/#a-long-piece-of-work-in-one-session) needs all three, and `HarnessBase` refuses such a run before the first model call when one is missing:
+A session can have four more methods. A run with [assignments or a context window](/docs/harness-kit/harnesses/#a-long-piece-of-work-in-one-session) needs all four, and `HarnessBase` refuses such a run before the first model call when one is missing:
 
 | Method | What it does |
 |---|---|
-| `send(message)` | Adds a user message to the end of the session. The next `runTools` sends it. |
-| `summarize(request, signal)` | Asks the model for a text that answers `request`, with everything the session holds and without a tool call. The session stays as it was: neither the request nor the answer is added to it. The outcome is `ok: true` with the `summary`, or `ok: false` with a `kind` and the `error`, each with the `usage` of the call. |
-| `restart(messages)` | Drops every message after the context and puts `messages` in their place, each as a user message. The instructions, the context and the tools stay. |
+| `send(message, stable?)` | Adds a user message to the end of the session. The next `runTools` sends it. A `stable` message that follows only the context and other stable messages becomes the end of the session's stable start: text that stays the same over the session, such as the `background` of an assignment. |
+| `summarize(request, signal, options?)` | Asks the model for a text that answers `request`, with everything the session holds and without a tool call. The session stays as it was: neither the request nor the answer is added to it. With `options.shrink`, a share between 0 and 1, the part after the stable start is sent as a text record that is shortened until the whole request is at most that share of the session. The oldest steps lose detail first: their tool results are cut, then left out, and then the steps go. The outcome is `ok: true` with the `summary`, or `ok: false` with a `kind` and the `error`, each with the `usage` of the call. |
+| `restart(messages)` | Drops every message after the context and puts `messages` in their place, each as a user message: a `SessionMessage` is a `text` and an optional `stable`. The stable messages the list begins with are the new stable start. The instructions, the context and the tools stay. |
+| `recent(maxChars)` | The newest steps of the session as plain text, at most `maxChars` characters: as many whole steps as fit, counted from the newest, and at least the newest one, with its tool results cut when it is longer. An empty text when the session holds no step. |
 
-A session that wraps another forwards the three, as it forwards `closingAnswer`, and adds the usage of a `summarize` call to what it records.
+- A request the provider refuses as too long fails with the `kind` `context_overflow`, in `runTools` and in `summarize`. `isContextOverflow(error)` of `@kerpetensh/harness-kit/ai-sdk` tells whether an error is such a refusal.
+- A summary that ran into the output limit is a failure.
+- A session that marks messages for the prompt cache keeps a mark at the end of its stable start, so a request after `restart` reads that start from the cache. `AiSdkSession` does.
+- A session that wraps another forwards the four, as it forwards `closingAnswer`, and adds the usage of a `summarize` call to what it records.
 
 `closingAnswer` is required:
 
