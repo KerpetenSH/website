@@ -1,28 +1,19 @@
 ---
 title: Roadmap
-description: "What comes next for Kerpeten: parallel reviewers, skills, the backend and plugins."
+description: "What comes next for Kerpeten: remote skills, a standard skill API, the backend and plugins."
 ---
 
 This page lists the features planned for Kerpeten. They are not built yet. The items have no dates, and the details may change as they are built.
 
+*(Parallel part-based reviewing and local repository skills have already shipped; see [A large diff in parts](/docs/reviewing/#a-large-diff-in-parts) and [Skills](/docs/skills/).)*
+
 | Area | Feature | Depends on |
 | --- | --- | --- |
-| Review | [Parallel reviewers](#parallel-reviewers) | [Fingerprints](#findings-and-fingerprints) |
 | Skills | [Review skills](#review-skills) | |
 | Skills | [A standard skill API](#a-standard-skill-api) | |
 | Backend | [Findings and fingerprints](#findings-and-fingerprints) | |
 | Backend | [Skills per project and group](#skills-per-project-and-group) | [The skill API](#a-standard-skill-api) |
 | Extensions | [Plugins](#plugins) | |
-
-## Review
-
-### Parallel reviewers
-
-**Today:** one reviewer reads the change, or only the [new commits](/docs/reviewing/#a-later-run) of a pull request or merge request that was reviewed before. A large pull request can be more than one reviewer can read within its limits.
-
-**Planned:** a change is split into parts, and several reviewers review the parts at the same time. Their findings are then judged as before. This makes large pull requests reviewable.
-
-This comes after [fingerprints](#findings-and-fingerprints). Reviewers that run side by side can find the same defect, and a fingerprint is what tells that two findings are the same one.
 
 ## Skills
 

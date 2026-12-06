@@ -31,7 +31,7 @@ Use this skill when you write or change code under `src/billing`.
 A change that throws a plain `Error` in `src/billing/refund.ts` then gets a `convention` finding whose evidence cites the line of the skill:
 
 ```text
-review: bf7383c85cc6..3cb84819735a, 1 changed files, prompt reviewer v8
+review: bf7383c85cc6..3cb84819735a, 1 changed files, prompt reviewer v12
 skills: repo:billing-code (read), repo:http-clients (not read)
 findings: 1
 - src/billing/refund.ts:6-6 [convention] Refund validation throws plain errors instead of coded billing errors.
@@ -62,7 +62,7 @@ findings: 1
 5. The judge reads the cited lines with `read_skill`. The finding holds only when the rule is really written there, applies to the code and the code breaks it.
 
 - **No skills, no list.** A repository without a skill gets no list, and its review is as it was before.
-- **The list has limits.** At most 50 skills or 10,000 characters. The skills that do not fit are left out of the list, and the log says how many: `"reviewer input shortened" note="<n> skills left out"`.
+- **The list has limits.** At most 50 skills or 10,000 characters. The skills that do not fit are left out of the list, and the log says how many: `"reviewer input shortened" note="<n> skills left out"` (and `"judge input shortened"` for the judge).
 - **Each read counts.** A `read_skill` call counts toward [`max_tool_calls`](/docs/configuration/#limits) like any other tool call.
 
 ## Writing the description
@@ -120,7 +120,9 @@ skills: repo:billing-code (read), repo:http-clients (not read)
 - `read`: a model read a file of the skill in this run.
 - `not read`: no model asked for it.
 - `closed: <reason>`: a file of the skill failed its check.
+- When all skills were skipped or a source could not list them, `skills: none` is printed.
 - `skipped skills: <n>` follows when skills were left out, with one line for each and its reason.
+- `skill sources not listed: <n>` follows when one or more skill sources failed to list.
 
 `--json` has three keys for skills. They are left out when the repository has no skill:
 
@@ -141,7 +143,7 @@ The log says how many skills were listed: `"skills listed" command=review skills
 | | Rule files and `REVIEW.md` | Skills |
 | --- | --- | --- |
 | How many | One text for the whole repository | One for each part of the project |
-| Who gets the text | The reviewer, on every run | Nobody; a model reads a skill when the change touches its part |
+| Who gets the text | The reviewer and the judge, on every run | Nobody; a model reads a skill when the change touches its part |
 | Good for | Rules that hold everywhere | Rules of one folder, one framework or one kind of code |
 
 A skill that an agent already uses to write the code can serve the review too. Add the folder that holds the skill's folder to `skills.paths`: `.claude/skills` for a skill at `.claude/skills/billing-code/SKILL.md`.

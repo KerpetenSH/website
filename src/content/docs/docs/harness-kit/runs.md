@@ -1,37 +1,31 @@
 ---
 title: Runs and permissions
-description: "What a run holds, and how permission groups limit what the tools of a model get."
+description: "Run lifecycle, run-scoped components, @RunValue, @OnFlowStart hooks, permission groups, optional capability uses and failure propagation."
 ---
 
-A run is one piece of work of the program, such as one command. A workflow opens it. A permission limits what the tools of a model get in a run.
+A `Run` is the execution scope for one unit of work (such as a single CLI command or workflow invocation). Workflows open or join a `Run`, and permissions control which capabilities a model's tools are allowed to obtain within that run.
 
-| A run holds | What it is |
-|---|---|
-| A grant | The permissions of the run. It comes from the permission group the workflow names. When it names none, the grant gives every permission. |
-| Values | The fields of the input of each workflow that started in the run. |
-| Run components | One instance of each, built the first time a tool, a flow step or another run component of the run needs it. |
+## What a `Run` holds
 
-## What a run is
+| Property / State | Description |
+| --- | --- |
+| `grant` | The `PermissionGrant` resolved for this run from a `PermissionGroupSet` (defaults to built-in `"all"`). |
+| `values` | Key-value map populated from every workflow input that started or joined the run. |
+| Run components | Lazy cache of `@RunService` and `scope: "run"` `@Capability` instances — at most one per class/registered name in the run. |
+| `failure` | The first fatal build error (`RunFailure`) if any run component fails to construct or run its start hooks. |
 
-- **Open or join.** A workflow opens a run when none is open. A workflow that runs inside an open run joins it: as a step of another workflow, or called from a flow step.
-- **Values.** A workflow that joins a run may add values. It may not change one: a key the run already has, with another value, throws an error that names the key.
-- **Run components.** What a run component takes with `@Use` is built first. Needs that come at the same time share one build.
-- **`@Use` fields.** Before a flow step's `execute` and before a tool call, the kit makes ready everything the class takes with `@Use`. A field read only looks the instance up.
+### Opening vs. joining a run
 
-How code reads the open run:
+- **Opening:** Calling `workflow.run(input)` when no `Run` is active opens a new `Run`, resolves its `grant`, populates `values` from `input`, and enters `RunScope`.
+- **Joining:** When one workflow invokes another (listed in `steps` or called via `@Inject` inside a step), the inner workflow **joins** the open `Run`, keeps its existing `grant`, and adds any new fields from its input via `run.join(input)`. Joining with a key that already exists with a different value (compared by `Object.is`) throws an error naming that key.
 
-| Where | How |
-|---|---|
-| In a flow step | `this.run`, for example `this.run.grant` |
-| Other code | `RunScope.find()`, which gives `undefined` outside a run, or `RunScope.current()`, which throws there |
+Code inside a flow step reads the active run via `this.run` (e.g. `this.run.grant`). Code elsewhere uses `RunScope.find()` (returns `undefined` outside a run) or `RunScope.current()` (throws outside a run).
 
-## Run components
+## Run components (`scope: "run"` and `@RunService`)
 
-A run component is a capability with `scope: "run"` or a class marked with `@RunService(name)`. It is the place for state of one run.
+Use `@Capability({ ..., scope: "run" })` for external capabilities tied to one run, and `@RunService(name)` for internal per-run state.
 
-`LineCount.ts`
-
-```ts
+```ts title="LineCount.ts"
 import { OnFlowStart, RunService, Use } from "@kerpetensh/harness-kit";
 import { TextFile } from "./TextFile";
 
@@ -53,98 +47,81 @@ export class LineCount {
 }
 ```
 
-A run component takes capabilities and other run components with `@Use`, and is taken by others with `@Use` only. [Components](/docs/harness-kit/components/#taking-another-class) has the whole table.
+How run components behave at runtime:
 
-A class and a subclass registered under the same name are one component of a run: whichever is asked for, the run builds the registered class once. A test uses this to replace a component; see [Testing](/docs/harness-kit/testing/).
+- **Lazy, deduplicated creation:** A run builds a component once on first `@Use` (concurrent requests await the same build). Dependencies taken via `@Use` are built first.
+- **Permanently bound:** When constructed, an instance is bound via `RunScope.bind` to the `Run` that created it, so `@Use` and `@RunValue` inside it always read from that run.
+- **Swap by registered name:** A subclass registered under the same component name replaces the original everywhere in the run — `@Use(TextFile)` receives `FixedFile` if `FixedFile` was registered as `"capability:text-file"`. See [Container doubles](/docs/harness-kit/testing/#5-container-doubles).
 
-## Run values
+## Run values (`@RunValue`)
+
+Every property on a workflow's input object becomes a run value readable by run components in that run:
 
 ```ts
 @RunValue("path")
 private readonly path!: string;
 ```
 
-- The key is a field name of a workflow's input.
-- The type of the field is the type of the value. The compiler does not check it.
-- A run without that value throws when the field is read. The error names the class, the field and the key.
-- A run component reads the run that built it, also in its constructor and in its start hooks.
+- Reading a `@RunValue` key that is missing throws an error naming the class, field, and key.
+- `@RunValue` is readable inside the run component's constructor as well as its `@OnStart` and `@OnFlowStart` hooks.
 
-Every field of the input becomes a value, also the ones no component reads. In [A first program](/docs/harness-kit/first-program/) the input holds `path`, `llm` and `log`, and the capability reads `path`.
+## Lifecycle hooks (`@OnStart` and `@OnFlowStart`)
 
-## Start hooks
+Run components support three initialization hooks (zero arguments, sync or `Promise<void>`):
 
-A run component has three hooks for work at its start.
+| Hook | Source | When it executes |
+| --- | --- | --- |
+| `@OnStart()` | `@asenajs/ioc` | Immediately when the `Run` constructs that component (before any caller receives it). |
+| `@OnFlowStart({ type: "run" })` | `@kerpetensh/harness-kit` | Before the first step of any workflow that **reaches** the component — once per `Run`. If built later, runs right after build. |
+| `@OnFlowStart({ type: "workflow" })` | `@kerpetensh/harness-kit` | Every time a workflow that **reaches** the component starts inside the run. |
 
-| Hook | From | When it runs |
-|---|---|---|
-| `@OnStart()` | `@asenajs/ioc` | When the run builds the component, inside the run. The run waits for it before anything reads the component. |
-| `@OnFlowStart({ type: "run" })` | the kit | Once in the run. When a workflow that reaches the component starts, the kit builds the component and waits for the hook before the first flow step. A component that is built later runs it right after its build. |
-| `@OnFlowStart({ type: "workflow" })` | the kit | Every time a workflow that reaches the component starts in the run. |
+At startup, `FlowPlan` computes which run components each workflow reaches (following `@Inject`, `@Use`, and `@Harness.tools`, stopping at nested workflow boundaries). A tool's `@Use` edge is only followed if the run's grant permits that capability.
 
-Which one to use:
+If an `@OnFlowStart` hook throws, the workflow fails immediately before executing any step. Placing `@OnFlowStart` on a program-scoped component fails `app.start()`.
 
-| Setup | Hook |
-|---|---|
-| Can wait until the first need | `@OnStart` |
-| Must be done before the first flow step, for example before a model is called | `@OnFlowStart({ type: "run" })` |
+## Fatal build failures (`run.failure`)
 
-The rules of a hook:
+If constructing a run component (or running its `@OnStart` / `@OnFlowStart` hook) throws:
 
-- The marked method takes no arguments and may return a promise.
-- A hook that throws ends the workflow with its error before any flow step runs.
-- `@OnFlowStart` is for run components only. On any other class it stops the start of the container.
+1. The `Run` records the first error in `run.failure`.
+2. Any active or subsequent `harness.run()`, `harness.runWithNotes()`, `HarnessPool.run()`, or enclosing `Workflow.run()` in that `Run` aborts and rethrows that original error — even if a flow step caught it or threw a different error.
 
-What a workflow reaches:
+## The permission model
 
-- what its own flow steps take with `@Use` and `@Inject`,
-- the tools of a harness,
-- what those take in turn.
+Permissions prevent a model's tools from accessing capabilities that the current run's configuration did not grant.
 
-A tool's `@Use` whose permission the grant does not give is not followed. A workflow listed as a step reaches its own components when it starts.
+| Concept | Meaning |
+| --- | --- |
+| Permission | String on `@Capability` (e.g. `"files:read"`, `"web:search"`). |
+| `PermissionGroupSet` | Named map of allowed permissions passed to `HarnessApplication.create`. The group `"all"` (`PermissionGroupSet.ALL`) is built in and grants every permission; defining `"all"` in your map throws `PermissionGroupError`. |
+| `PermissionGrant` | `{ group: string; every: true }` or `{ group: string; every: false; permissions: readonly string[] }`. |
 
-## When a build fails
-
-A run component whose build throws fails the whole run.
-
-- The run keeps the first such error as `run.failure`.
-- That error ends the harness runs of the run and its workflow, also when a flow step caught it or threw another error on its account.
-- A workflow around the failed one ends with the same error.
-
-## Permissions
-
-| Word | What it is |
-|---|---|
-| Permission | A string a capability declares: lowercase words joined by colons, like `files:read`. A word starts with a letter and holds letters, digits and hyphens. Another form throws when the class is defined. |
-| Permission group | A named list of permissions. The group `all` is built in and gives every permission; a program cannot declare a group with that name. |
-| Grant | What one run has, taken from one group. |
-
-The program gives its groups to the application:
-
-```ts
-permissionGroups: new PermissionGroupSet({
-  offline: ["files:read"],
-  online: ["files:read", "web:search"],
-}),
+```ts title="app.ts"
+const app = await HarnessApplication.create({
+  components: [TextFile, WebSearch, LookupTool, AnswerHarness, AnswerStep, AnswerWorkflow],
+  permissionGroups: new PermissionGroupSet({
+    offline: ["files:read"],
+    online: ["files:read", "web:search"],
+  }),
+});
 ```
 
-A workflow names the group of the run it opens by overriding `group`. Here the input carries the name:
+Override `group(input)` on `WorkflowBase` to select a group per invocation, and optionally override `admit` to warn on skipped optional capabilities or enforce custom policies:
 
-`AnswerWorkflow.ts`
-
-```ts
+```ts title="AnswerWorkflow.ts"
 import { type After, type OptionalGap, type PermissionGrant, Workflow, WorkflowBase } from "@kerpetensh/harness-kit";
 import type { AnswerInput } from "./answer-types";
 import { AnswerStep } from "./AnswerStep";
 
-@Workflow({ name: "answer", description: "Answers a question about a text file.", steps: [AnswerStep] })
+@Workflow({ name: "answer", description: "Answers a question about a file.", steps: [AnswerStep] })
 export class AnswerWorkflow extends WorkflowBase<AnswerInput, After<typeof AnswerStep>, string> {
   protected override group(input: AnswerInput): string | undefined {
-    return input.group;
+    return input.group; // undefined defaults to "all"
   }
 
   protected override admit(input: AnswerInput, _grant: PermissionGrant, gaps: readonly OptionalGap[]): void {
     for (const gap of gaps) {
-      input.log.warn(`the group ${gap.group} does not give ${gap.permission}; ${gap.tool} runs without ${gap.capability}`);
+      input.log.warn(`group ${gap.group} omits ${gap.permission}; ${gap.tool} runs without ${gap.capability}`);
     }
   }
 
@@ -154,49 +131,30 @@ export class AnswerWorkflow extends WorkflowBase<AnswerInput, After<typeof Answe
 }
 ```
 
-- `group` returning `undefined` means the group `all`.
-- A workflow that joins an open run does not name a group. It runs with the grant the run already has, and that grant is checked against the harnesses the joining workflow reaches.
-- A name the program does not have ends the workflow with a `PermissionGroupError`:
+### Three stages of enforcement
 
 ```text
-unknown permission group "nobody"; known groups: all, offline, online
+  1. app.start()       ──▶ WiringError if a harness omits/invents tool permissions or a group names an unknown permission
+  2. workflow.run()    ──▶ PermissionGroupError before any step if the grant misses a required permission of any reached harness
+  3. tool @Use read    ──▶ PermissionError (returned to the model as tool error) if a required capability is ungranted
 ```
 
-## What a permission checks
+If an unknown group name is selected, `workflow.run()` throws `PermissionGroupError` (`unknown permission group "..."; known groups: all, ...`). If a required permission is missing, `PermissionGroupError` lists each affected harness before any run component is built.
 
-Only a tool's `@Use` is checked against the grant of the run. There are three checks, and all three are about tools.
+### Optional uses (`{ required: false }`)
 
-| When | What is checked | A mistake |
-|---|---|---|
-| The container starts | The permissions that harnesses, tools and groups list; see [What the start checks](/docs/harness-kit/components/#what-the-start-checks). | Stops the start with a `WiringError`. |
-| A workflow starts | The grant is checked against the harnesses the workflow reaches. Then `admit` runs. | A grant that misses a permission one of them cannot run without ends the workflow with a `PermissionGroupError`, before anything of the run is built. |
-| A tool call | A capability whose permission the grant does not give is never built for the tool. | Reading a required use throws a `PermissionError`, which becomes the failed outcome of that tool call. |
+A tool can declare an optional capability so it still runs in more restrictive groups:
 
-The error of the second check names the group and each harness:
-
-```text
-the permission group "web" cannot start this run:
-- harness answer needs the permission files:read
-```
-
-A harness runs only in a run a workflow started, so the second check always comes before the first tool call. The one exception is a run opened by hand with `test: true`.
-
-## Optional uses
-
-A tool may take a capability it can work without. The field then reads `undefined` in a run whose grant does not give the permission.
-
-`LookupTool.ts`
-
-```ts
+```ts title="LookupTool.ts"
 import { Tool, ToolError, Use } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
-import { lookupInput } from "./answer-schemas";
+import { lookupInput } from "./schemas";
 import { TextFile } from "./TextFile";
 import { WebSearch } from "./WebSearch";
 
 @Tool({
   name: "lookup",
-  description: "Finds the lines of the file that hold the query. It may also add results from the web.",
+  description: "Finds lines in the file that match the query.",
   input: lookupInput,
 })
 export class LookupTool {
@@ -208,42 +166,30 @@ export class LookupTool {
 
   public async execute(input: z.infer<typeof lookupInput>): Promise<string[]> {
     const lines = await this.file.lines(1, 10_000);
-    const found = lines.filter((line) => line.includes(input.query));
+    const local = lines.filter((line) => line.includes(input.query));
     const online = this.web === undefined ? [] : await this.web.search(input.query);
 
-    if (found.length === 0 && online.length === 0) throw new ToolError("nothing found");
+    if (local.length === 0 && online.length === 0) throw new ToolError("nothing found");
 
-    return [...found, ...online];
+    return [...local, ...online];
   }
 }
 ```
 
-- The type of an optional field is the class `| undefined`, and the field has no `!`.
-- `{ required: false }` has a meaning in a tool only.
-- The harness still lists the permission: `permissions` holds every permission its tools can use, optional uses included.
-- A tool description must not promise what an optional capability does, because the model may run without it.
+- Type the field as `CapabilityClass | undefined` with no `!`.
+- `@Harness.permissions` **must still list** `"web:search"`, because optional uses remain part of the harness's declared surface.
+- When `offline` runs, `this.web` reads `undefined`, `WebSearch` is never constructed, and `admit` receives an `OptionalGap` (`{ group, harness, tool, capability, permission }`).
+- Write the tool description so it never promises behavior that depends on an optional capability.
 
-With the group `offline` above:
+### Security boundary: what is and isn't gated
 
-1. The run starts.
-2. `web` reads `undefined`.
-3. `admit` gets one gap: the harness, the tool, the capability, the permission and the group.
+Permissions restrict **what a model's tools can access**, not your application code:
 
-`admit` does nothing by default. A workflow overrides it to report the gaps, as `AnswerWorkflow` does, or to refuse a grant for a reason of its own by throwing.
+- **Gated:** `@Use` fields on `@Tool` classes.
+- **Not gated:** `@Use` fields on `@FlowStep` or run components (including capabilities taken by another capability), and all `@Inject` singletons. A flow step that wants to branch on permissions reads `this.run.grant` or checks in `WorkflowBase.admit()`.
 
-## What is not checked
+### Checklist for adding a new permission
 
-- A flow step's `@Use`. A flow step gets the capability whatever the grant is.
-- A run component's `@Use`, the uses of a capability included. A capability that a tool was given takes what it needs without a second check.
-- `@Inject`, and any call from a flow step or a service to a capability.
-
-So a permission limits what the tools of a model get in a run. It does not limit the program's own code.
-
-- A flow step that must refuse something for a grant reads `this.run.grant` and decides itself, or its workflow overrides `admit`.
-- A capability without a permission is fine for flow steps and run components. A tool cannot take it.
-
-## Adding a permission
-
-1. Declare it on the capability: `permission: "area:action"`.
-2. List it in `permissions` of every harness whose tools take the capability.
-3. Add it to the permission groups that should give it. A permission that a tool's required use needs must be in a group, or a run with that group cannot start a workflow that reaches the harness.
+1. Declare `permission: "area:action"` in `@Capability({ ... })`.
+2. Add `"area:action"` to `permissions` on every `@Harness` whose tools `@Use` that capability.
+3. Add `"area:action"` to the `PermissionGroupSet` groups that should allow it.

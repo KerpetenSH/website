@@ -150,21 +150,20 @@ models:
 
 ### Answers that come back wrong
 
-When the final answer of the reviewer or the judge comes back empty or does not fit the expected form, the same request is sent again, up to three times in all. If all three fail:
+Both the reviewer and the judge write their findings or labels to a notebook with tool calls (`write_note`, `list_notes`, `remove_note`), rather than sending a separate final JSON request.
 
-- a reviewer without an answer ends the review with an error,
-- a judge without an answer leaves a `judge_error` on that finding.
-
-On a ChatGPT plan and on OpenAI's own endpoint, a model that stops calling tools by itself, not at a limit or an error, can give its answer in that last step. When that text fits the form, it is the answer and no final request is sent. When it does not fit, the final request is sent as above.
+- If a model calls `write_note` with invalid fields, the tool returns the validation error in the same conversation so the model can fix the call and try again.
+- If a reply is cut off at `max_output_tokens`, the step fails with `model_error`.
+- A reviewer that ends with no findings after a failure stops the review with an error; a judge that ends without writing labels leaves a `judge_error` on that finding.
 
 ### The prompt cache
 
-Each reviewer session and each judge session sends its requests so that the provider can read the repeated start of the prompt from its cache:
+Each reviewer session and each judge session sends its requests so that the provider can read the repeated start of the prompt from its cache, and notebook tools keep the prompt prefix cacheable with no separate final request:
 
 | Provider | What the requests carry |
 | --- | --- |
-| `chatgpt` | The session's own cache key and session headers on every request, and the answer's form on every step |
-| `openai` on OpenAI's own endpoint | GPT-5.6 and later: a cache breakpoint after the system message, so parallel sessions share it. Earlier models: the session's own cache key on every request. The answer's form on every step |
+| `chatgpt` | The session's own cache key (`prompt_cache_key`) and session headers (`session-id`, `thread-id`) on every request |
+| `openai` on OpenAI's own endpoint | GPT-5.6 and later: a cache breakpoint after the system message, so parallel sessions share it. Earlier models: the session's own cache key on every request |
 | `openrouter` | The session's id in the `x-session-id` header on every request, so that OpenRouter keeps the session on one upstream provider. On OpenRouter's own endpoint, at most one cache mark per tool message |
 | `openai` behind another `base_url` | Nothing for the cache |
 
@@ -414,7 +413,8 @@ A large diff is [split into parts](/docs/reviewing/#a-large-diff-in-parts). By d
 | --- | --- |
 | A judge limit ends the judge stage | The review counts as partial. The findings left unjudged keep a `judge_error` |
 | The reviewer's time ends in a part of a review in parts, or before a part started | The review counts as partial. The files of that part, and of every part that was not started, are [listed as not reviewed](/docs/reviewing/#files-that-were-not-reviewed). The findings written until then are kept |
-| A tool call is still running when a model's time is up | Kerpeten stops waiting for it and asks the model for its answer with what it has. The review counts as partial and keeps its findings |
+| A model uses up `max_tool_calls` or `max_judge_tool_calls` | The model gets one final step in which only notebook tools run so it can write what it has found |
+| A tool call is still running when a model's time is up | Kerpeten stops waiting for it, ends the session at once as partial, and keeps any findings already written to the notebook |
 
 ### Line comments
 

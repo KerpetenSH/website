@@ -32,7 +32,7 @@ bun run build -- --target linux-x64
 - `bun run npm-packages` writes the npm packages to `dist/npm/`: the `kerpeten` package with the launcher, and one `@kerpetensh/kerpeten-<target>` package with the binary of each target.
 - `bun run npm-smoke` installs them with npm into an empty directory and runs the installed command.
 
-[RELEASING.md](https://github.com/KerpetenSH/kerpeten/blob/master/RELEASING.md) tells how a version gets to npm.
+[The release workflow](https://github.com/KerpetenSH/kerpeten/blob/master/.github/workflows/release.yml) publishes a version to npm from changesets.
 
 ## The kit
 
@@ -49,7 +49,7 @@ import { AnthropicAdapter } from "@kerpetensh/harness-kit/ai-sdk";
 
 `check` refuses a copy of the kit in the repository and an import by a path into the package.
 
-Kerpeten 0.7.1 uses version 0.5.0 and needs 0.4.0 or later. It gives the text of a comment to `gh` and to `glab` on standard input, which the kit can do from 0.2.0 on, and its judge wraps each model session and forwards `closingAnswer`, which came with 0.4.0.
+Kerpeten (`0.11.0`) uses `@kerpetensh/harness-kit` `0.7.0` and requires `0.7.0` or later. It uses stdin piping for `gh` and `glab` (added in `0.2.0`), `Notebook` and `runWithNotes` for reviewer and judge outputs (`0.6.0`), and `SkillLibrary` for reading repository skills (`0.7.0`).
 
 ## Tests and the platform
 

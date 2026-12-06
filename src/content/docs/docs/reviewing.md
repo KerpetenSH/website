@@ -40,7 +40,7 @@ Mechanical files are left out of the diff: lockfiles, minified files, snapshots,
 The output names every skipped file with its rule:
 
 ```text
-review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v4
+review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v12
 skipped files: 3
   bun.lock (lockfile)
   logo.png (binary)
@@ -407,7 +407,7 @@ kerpeten review --mr 12
 The first run reviews the whole pull request. A later run reviews only the commits that came after the last reviewed one:
 
 ```text
-review: 69435fefd9f2..a81c03e4d7b5, 1 changed files, prompt reviewer v4
+review: 69435fefd9f2..a81c03e4d7b5, 1 changed files, prompt reviewer v12
 scope: incremental, since last reviewed commit 69435fefd9f2
 ```
 
@@ -792,7 +792,7 @@ The priority follows from the impact and the trigger:
 One block for each finding. This is the start of the output of a run:
 
 ```text
-review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v4
+review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v12
 findings: 4
 - src/flows/partialRefund.ts:10-10 [bug] The handling fee is not rounded down to whole cents.
   verdict verified, impact broken, trigger normal, fix_effort easy, origin introduced, priority P1, score 75, action inline
@@ -812,7 +812,7 @@ findings: 4
 | `verdict`, `impact`, `trigger`, `fix_effort`, `origin` | Judge | The facts the judge marks. [What the judge marks](#what-the-judge-marks) lists them |
 | `trigger_condition`, `open_question`, `origin_evidence` | Judge | The sentences behind a label, when there are any |
 | `priority` | Scorer | `P0` to `P3`, from the impact and the trigger |
-| `rationale` | Judge | Why the judge decided so. It also says when the `fix` note is wrong; the note does not change the verdict or the score |
+| `rationale` | Judge | Why the judge decided so. The judge labels the finding itself, not the `fix` note; the note does not change the verdict or the score |
 | `score` | Scorer | 0-100, from the judge's facts |
 | `action` | Scorer | What happens to the finding: `inline` for a comment on its lines, `summary` for the summary comment, `stored` for the run record only |
 | `comment_ref` | Platform | The [comment that holds the finding](#the-written-comments-in-the-output), in a run that wrote it |
@@ -854,6 +854,7 @@ judge tool calls: 22
 | [`parts`](#parts-in-json) | Always: one entry per part of the diff. Empty when no model ran |
 | [`not_reviewed_files`](#parts-in-json) | Always. Empty when every changed file was reviewed |
 | [`skipped_files`](#skipped-files) | Always. Each entry has `file`, `rule` and, for the rule `ignore`, `pattern` |
+| [`skills`, `skipped_skills`, `unlisted_skill_sources`](/docs/skills/#in-the-output) | When the repository has skills or a configured skill source failed to list |
 | `findings` | Always |
 | [`comment_plan`](#the-comment-plan) | When the review has a comment plan |
 | `usage` | Always |
@@ -956,13 +957,13 @@ judge: PARTIAL (time_budget)
 
 | Reason | Line | What happened |
 | --- | --- | --- |
-| `tool_call_budget` | `review:` | The reviewer used up [`limits.max_tool_calls`](/docs/configuration/#limits) |
+| `tool_call_budget` | `review:` | The reviewer used up [`limits.max_tool_calls`](/docs/configuration/#limits) and got one extra step with notebook tools only |
 | `time_budget` | `review:`, `judge:` | The time was up: `max_duration_minutes` for the reviewer, `max_judge_duration_minutes` for the judge stage |
-| `model_error` | `review:` | A model call of the reviewer failed. The reviewer was then asked for its answer with what it had |
+| `model_error` | `review:` | A model call of the reviewer failed (or was cut off at `max_output_tokens`). The session ends at once and keeps any findings already written to its notebook |
 
-- The reviewer keeps the findings it gave. The judge stage is partial only when its time left a finding unjudged; that finding gets a `judge_error`.
-- When the judge reaches `max_judge_tool_calls` on a finding, its further tool calls are not run, and it is told to decide with what it has. That does not make the stage partial.
-- A finding at which a model step of the judge failed gets no verdict. It gets `judge_error: "model_error: <error>"` and `stored`, so it gets no line comment. In one judge session the findings after it are not judged either: `judge_error: "model_error: the judge stopped before this finding: <error>"`. That does not make the stage partial.
+- The reviewer keeps the findings it wrote to its notebook. The judge stage is partial only when its time left a finding unjudged; that finding gets a `judge_error`.
+- When the judge reaches `max_judge_tool_calls` on a finding, it gets one extra step with notebook tools only so it can write its verdict. That does not make the stage partial.
+- A finding at which a model step of the judge failed (or ended without writing labels to its notebook) gets no verdict. It gets `judge_error: "<reason>: <error>"` (for example `model_error: <error>`) and `stored`, so it gets no line comment. In one judge session the findings after it are not judged either: `judge_error: "model_error: the judge stopped before this finding: <error>"`. That does not make the stage partial.
 - When the reviewer gives no answer at all, there is no result: the command ends with exit code 1 and `kerpeten review: the reviewer gave no result (<reason>): <error>`, after one line for each [file that was not reviewed](#files-that-were-not-reviewed).
 
 ## A large diff in parts

@@ -1,271 +1,169 @@
 ---
-title: Components
-description: "The kinds of components, how a class takes another, and what the start of a program checks."
+title: Components and wiring
+description: "All component kinds, scopes, dependency decorators (@Inject, @Use, @RunValue), HarnessApplication, startup checks and metadata inspection."
 ---
 
-A component is a class that does work. A decorator marks it, the container or a run builds it, and other classes take it through a field. A program does not build a component with `new`.
+Every major part of a `harness-kit` program is a class marked with a decorator. You never instantiate components with `new` in application code — `HarnessApplication` builds program singletons at startup, and each `Run` builds run-scoped components lazily on demand.
 
-Here `@Tool` marks the class, and the `@Use` field takes another component:
+> **Note:** Every kit decorator (`@Capability`, `@RunService`, `@Tool`, `@Harness`, `@FlowStep`, `@Workflow`, `@CLI`) already registers the class with `@asenajs/ioc`. **Never** stack `@Service()` on top of a kit decorator.
 
-```ts
-@Tool({
-  name: "read_lines",
-  description: "Returns up to 200 lines of the file, starting at line `from`. The first line is 1.",
-  input: readLinesInput,
-})
-export class ReadLinesTool {
-  @Use(TextFile)
-  private readonly file!: TextFile;
+## Component kinds
 
-  public async execute(input: ReadLinesInput): Promise<string> {
-    const lines = await this.file.lines(input.from, input.count);
+| Kind | Decorator | Base class | Registered name | Scope |
+| --- | --- | --- | --- | --- |
+| Capability | `@Capability({ name, description, permission?, scope? })` | `CapabilityBase` (or `ProcessCapability`) | `capability:<name>` | Program (default) or Run (`scope: "run"`) |
+| Service | `@Service(name)` (from `@asenajs/ioc`) | none | `<name>` | Program |
+| Run service | `@RunService(name)` | none | `<name>` | Run |
+| Tool | `@Tool({ name, description, input })` | none (`execute(input)`) | `tool:<name>` | Program |
+| Harness | `@Harness({ name, tools, permissions })` | `HarnessBase` | `harness:<name>` | Program |
+| Context | `@Context({ ...limits })` | `ContextBase` | *(not registered; built with `new`)* | Per call |
+| Flow step | `@FlowStep({ name, description })` | `FlowStepBase` | `flow-step:<name>` | Program |
+| Workflow | `@Workflow({ name, description, steps, command? })` | `WorkflowBase` | `workflow:<name>` | Program |
+| CLI | `@CLI({ name, version, commands })` | `CliBase` | `cli:<name>` | Program |
 
-    if (lines.length === 0) throw new ToolError(`the file has no line ${input.from}`);
+Two rules enforced at class definition time:
 
-    return lines.join("\n");
-  }
-}
-```
+- **Permission syntax:** A capability's `permission` (and every entry in a harness's `permissions`) must match `/^[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)*$/` (lowercase segments separated by `:`, e.g. `files:read`, `github:write-comment`).
+- **Capability inheritance:** A `@Capability` subclass extending another `@Capability` must declare the exact same `permission` (both `undefined` or the same string). Declaring a different one throws when the class is defined.
 
-## The kinds
+## Program scope vs. run scope
 
-| Kind | What it is |
-|---|---|
-| Capability | Reaches outside the program: files, the network, another program. One that starts a program extends `ProcessCapability`; see [Starting programs](/docs/harness-kit/processes/). |
-| Service | Logic with no outside reach, one instance for the program. It is a plain `@asenajs/ioc` component. |
-| Run service | Logic or state that belongs to one run. |
-| Tool | Something a model can call. |
-| Harness | A model with tools on one request, with a typed final answer. |
-| Context | The text a harness sends to the model. It is no component: the harness builds it with `new`. |
-| Flow step | One step of a workflow. It reads the state so far and adds fields to it. |
-| Workflow | A chain of flow steps over one state. With a `command` in its spec it is a command of a CLI. |
-| CLI | A command-line program whose commands are workflows. |
+| Aspect | Program-scoped (singletons) | Run-scoped |
+| --- | --- | --- |
+| Built by | The IoC container at startup | Each `Run`, the first time a tool, step, or run component needs it |
+| Lifetime | One instance shared across all concurrent runs | One instance per `Run`, garbage-collected when the run finishes |
+| Mutable state | **Forbidden** — keep per-run state out of fields | Safe for caches, open resources, counters, and `@RunValue` reads |
+| Includes | `@Service`, `@Capability` (default), `@Tool`, `@Harness`, `@FlowStep`, `@Workflow`, `@CLI` | `@Capability({ ..., scope: "run" })`, `@RunService` |
 
-How each one is written:
+Choose `scope: "run"` for a capability whenever it caches data for a single run, holds a per-run resource, or reads workflow inputs with `@RunValue`.
 
-| Kind | Marked with | Extends | Registered as |
-|---|---|---|---|
-| Capability | `@Capability({ name, description, permission?, scope? })` | `CapabilityBase` | `capability:<name>` |
-| Service | `@Service(name)` from `@asenajs/ioc` | nothing | the name |
-| Run service | `@RunService(name)` | nothing | the name |
-| Tool | `@Tool({ name, description, input })` | nothing | `tool:<name>` |
-| Harness | `@Harness({ name, tools, permissions })` | `HarnessBase` | `harness:<name>` |
-| Context | `@Context({ ...limits })` | `ContextBase` | not registered |
-| Flow step | `@FlowStep({ name, description })` | `FlowStepBase` | `flow-step:<name>` |
-| Workflow | `@Workflow({ name, description, steps, command? })` | `WorkflowBase` | `workflow:<name>` |
-| CLI | `@CLI({ name, version, commands })` | `CliBase` | `cli:<name>` |
+## Taking dependencies (`@Inject`, `@Use`, `@RunValue`)
 
-- In `@Capability`, `permission` is the word a run must be given before a tool gets the capability, and `scope: "run"` means it is built once per run.
-- A capability that extends another capability must declare the same `permission` as its base class. Another one throws when the class is defined.
-- Tools, harnesses and contexts are on [their own page](/docs/harness-kit/harnesses/), and so are [flow steps, workflows and the CLI](/docs/harness-kit/workflows/).
+Classes receive dependencies through `readonly` non-initialized fields (`!`). Never assign default values to decorated fields.
 
-## Two scopes
+| Decorator | Imported from | What it injects |
+| --- | --- | --- |
+| `@Inject(Class \| name)` | `@asenajs/ioc` | A program-scoped singleton or a named value from `instances`. |
+| `@Use(Class, options?)` | `@kerpetensh/harness-kit` | A capability (either scope) or a `@RunService`, resolved in the active `Run`. Tools can pass `{ required: false }`. |
+| `@RunValue(key)` | `@kerpetensh/harness-kit` | On run components only: reads `key` from the active run's values (the fields of the workflow input). |
 
-Every component has one of two scopes.
+### Dependency matrix
 
-| Scope | Who builds it | How many | Kinds |
-|---|---|---|---|
-| Program | the container | one for the program | service, capability without `scope`, tool, harness, flow step, workflow, CLI |
-| Run | a run, the first time something in the run needs it | one per run | capability with `scope: "run"`, run service |
+| Caller | Takes program singletons with | Takes capabilities (program scope) with | Takes run components (`scope: "run"` / `@RunService`) with |
+| --- | --- | --- | --- |
+| `@FlowStep` | `@Inject` | `@Inject` or `@Use` | `@Use` |
+| `@Tool` | `@Inject` (only non-run services) | `@Use` (must declare `permission`) | `@Use` (must be `@Capability` with `permission`) |
+| Run component | `@Inject` | `@Inject` or `@Use` | `@Use` |
+| `@Service`, `@Harness`, `@Workflow`, `@CLI`, program-scope `@Capability` | `@Inject` | `@Inject` | **Cannot** |
 
-A component of the program serves every run, also runs that go on at the same time. So it keeps nothing of one run in its fields. What belongs to one run goes into the workflow state or into a run component.
+These boundaries are strictly enforced:
 
-Choose `scope: "run"` for a capability when:
+1. **Run components cannot be `@Inject`ed or resolved from the container.** `RunGuard` rejects any resolution of a run-scoped component outside `Run`'s internal build scope, throwing an error that directs you to `@Use`.
+2. **Tools can only `@Use` capabilities that declare a `permission`.** A tool cannot `@Use` a permissionless capability or a `@RunService`. If a tool needs per-run state, wrap that `@RunService` inside a `@Capability({ ..., scope: "run", permission: "..." })`.
+3. **Read timing for `@Use`.** `@Use` fields only resolve during a tool call, inside a flow step's `execute()`, or inside a run component belonging to that run. Reading a `@Use` field outside an active `Run` throws and names the class and field.
+4. **No `@Use` cycles.** Circular `@Use` chains between run components throw an error listing the cycle.
+5. **Constructor timing.** Decorated fields (`@Inject`, `@Use`, `@RunValue`) are not populated during `constructor()` for `@Inject`, whereas `@Use` and `@RunValue` read from the active `Run` scope (available in constructors of run components built by a `Run`). Put singleton initialization that needs `@Inject` fields inside an `@OnStart()` method from `@asenajs/ioc`.
 
-- it keeps state between calls, such as an open stream or what it already read, or
-- it reads a value of the run with `@RunValue`.
+> **Note — Two things TypeScript does not check:** The compiler does not verify the field type of `@RunValue("key")` against your workflow input type, and it does not catch reading `@Inject` fields inside `constructor()`.
 
-## Taking another class
+## Named values and kit instances
 
-A class takes another through a field. There are three decorators for it.
-
-| Decorator | From | What the field gets |
-|---|---|---|
-| `@Inject(Class)` | `@asenajs/ioc` | A component of the program. `@Inject("name")` gives what is registered under a name. |
-| `@Use(Class)` | the kit | A capability or a run component, in the run that is going on. |
-| `@RunValue(key)` | the kit | For a run component: a value of its run. The values are the fields of the workflow's input. |
-
-Two fields of a flow step:
+Values the container cannot construct itself — `process.env`, clocks, config objects — are passed via `instances` in `HarnessApplication.create` and injected by string key:
 
 ```ts
-@Inject(AnswerHarness)
-private readonly harness!: AnswerHarness;
-
-@Use(LineCount)
-private readonly lineCount!: LineCount;
+const app = await HarnessApplication.create({
+  components: [/* ... */],
+  instances: { "notes:env": process.env },
+});
 ```
-
-A field of a capability with `scope: "run"`:
 
 ```ts
-@RunValue("path")
-private readonly path!: string;
+@Inject("notes:env")
+private readonly env!: Readonly<Record<string, string | undefined>>;
 ```
 
-All three are written the same way: `readonly`, without an initializer, declared with `!`. The type is the class, or for `@RunValue` the type of the value.
+Any non-`null`, non-`undefined` value may be registered under `instances`. The container never runs start/stop hooks on instances.
 
-### Which decorator to write
+### Kit-provided instances (`KitNames`)
 
-It depends on both sides.
+`harness-kit` registers two built-in instances configured through top-level `HarnessApplication.create` options (never pass them in `instances`):
 
-| The class that takes | takes a component of the program with | takes a run component with |
-|---|---|---|
-| Flow step | `@Inject` | `@Use` |
-| Service, harness, workflow, CLI, capability without `scope` | `@Inject` | cannot |
-| Run component | `@Inject`; a capability without `scope` also with `@Use` | `@Use` |
-| Tool | `@Use`, for a capability that declares a permission | `@Use`, for a capability that declares a permission |
+| Key (`KitNames`) | Type (`KitInstances[Key]`) | `HarnessApplication` option | Purpose |
+| --- | --- | --- | --- |
+| `KitNames.IO` (`"harness-kit:io"`) | `Io` (`{ out(line), err(line) }`) | `io` | Output sink used by `CliBase` and `this.command`. |
+| `KitNames.PERMISSION_GROUPS` (`"harness-kit:permission-groups"`) | `PermissionGroupSet` | `permissionGroups` | Program's named permission groups. |
 
-The rules behind the table:
-
-- **A run component is never taken with `@Inject`** and never resolved from the container. Both throw, with an error that says to take it with `@Use`. A component of the program that injects one makes `HarnessApplication.create` throw.
-- **Only a tool, a flow step or a run component declares `@Use`.** A `@Use` field reads only while the run is on: inside a tool call, a flow step's `execute`, or a run component of the run. Read anywhere else, it throws and names the class and the field.
-- **A tool that a harness lists takes only classes marked with `@Capability`, and only capabilities that declare a permission.** Anything else stops the start. A tool that needs a run service reaches it through a capability with `scope: "run"` that takes it.
-- **No cycles.** Run components that take each other with `@Use` in a cycle are an error that names the classes.
-
-### Two things the compiler does not catch
-
-- The type of a `@RunValue` field is not checked against the workflow's input. Keep the two in step by hand.
-- An injected field is not there yet inside the constructor. Work that needs one belongs in a method marked with `@OnStart()` from `@asenajs/ioc`.
-
-## Named values
-
-A value the container cannot build is registered by name: the environment, the working directory, a clock.
-
-1. Give it to `HarnessApplication.create` under `instances`:
-
-   ```ts
-   const app = await HarnessApplication.create({
-     components: [NotesCli, SummarizeCommand, ModelStep, SummarizeStep, PrintStep, SummaryHarness, ReadLinesTool, TextFile],
-     instances: { "notes:env": process.env },
-   });
-   ```
-
-2. Inject it with the name:
-
-   ```ts
-   @Inject("notes:env")
-   private readonly env!: Env;
-   ```
-
-`"notes:env"` is a name the program chose, and `Env` is the program's own type, `Readonly<Record<string, string | undefined>>`.
-
-Any value except `null` and `undefined` can be an instance. The container never starts or stops it.
-
-### The kit's own values
-
-The kit has two values of its own. A program gives them as options of `HarnessApplication.create`, never under `instances`.
-
-| Name | Type | Option | What it is |
-|---|---|---|---|
-| `KitNames.IO` | `KitInstances[KitNames.IO]`, an `Io` | `io` | Where the CLI writes: `out(line)` and `err(line)`. |
-| `KitNames.PERMISSION_GROUPS` | `KitInstances[KitNames.PERMISSION_GROUPS]`, a `PermissionGroupSet` | `permissionGroups` | The permission groups of the program. |
-
-Print through the io, so a test can capture the lines:
+Inject `KitNames.IO` whenever steps or services print user-facing output so tests can capture lines cleanly:
 
 ```ts
 @Inject(KitNames.IO)
 private readonly io!: KitInstances[KitNames.IO];
 ```
 
-## The application
+## `HarnessApplication`
 
-`HarnessApplication` is a program on the kit: an `@asenajs/ioc` container that the kit sets up.
-
-`answer-app.ts`
+`HarnessApplication` wraps `@asenajs/ioc` setup, registers the kit's four internal components (`HarnessApplication.PARTS`: `RunGuard`, `HarnessRegistry`, `WorkflowRegistry`, `CapabilityRegistry`), and runs startup validation.
 
 ```ts
-import { HarnessApplication, PermissionGroupSet } from "@kerpetensh/harness-kit";
-import { AnswerHarness } from "./AnswerHarness";
-import { AnswerStep } from "./AnswerStep";
-import { AnswerWorkflow } from "./AnswerWorkflow";
-import { LineCount } from "./LineCount";
-import { LookupTool } from "./LookupTool";
-import { TextFile } from "./TextFile";
-import { WebSearch } from "./WebSearch";
-
-export function createApp(): Promise<HarnessApplication> {
-  return HarnessApplication.create({
-    components: [TextFile, WebSearch, LineCount, LookupTool, AnswerHarness, AnswerStep, AnswerWorkflow],
-    permissionGroups: new PermissionGroupSet({
-      offline: ["files:read"],
-      online: ["files:read", "web:search"],
-    }),
-  });
+export interface HarnessApplicationOptions {
+  readonly components: readonly Class[];
+  readonly io?: Io;
+  readonly permissionGroups?: PermissionGroupSet;
+  readonly instances?: Readonly<Record<string, unknown>>;
+  readonly overrides?: Readonly<Record<string, object>>;
+  readonly logger?: IocLogger;
 }
 ```
 
-The options of `HarnessApplication.create`:
+| Option / Member | Behavior |
+| --- | --- |
+| `components` | Required, non-empty list of your program's decorated classes. Must not include `HarnessApplication.PARTS`. |
+| `io` | Defaults to `console.log` / `console.error`. |
+| `permissionGroups` | Defaults to `new PermissionGroupSet({})` (only built-in `all` group). |
+| `instances` | Named plain values. Cannot use any key in `KitNames`. |
+| `overrides` | Replaces any registered component name (useful for injecting test doubles). |
+| `logger` | Optional `@asenajs/ioc` logger. |
+| `HarnessApplication.create(options)` | Builds and wires the container without running `@OnStart` hooks yet. |
+| `app.start()` | Runs all `@OnStart` hooks and startup wiring/CLI checks; unwraps `StartHookError.cause`. |
+| `app.resolve(ClassOrName)` | Resolves a program-scoped singleton (throws if asked for a run component). |
+| `app.stop()` | Runs stop hooks and returns the count of hooks that threw. |
+| `app.container` | Underlying `@asenajs/ioc` `Container` instance (used when opening a `Run` manually). |
 
-| Option | What it is |
-|---|---|
-| `components` | The program's own classes. Every marked class the program uses is listed here. An empty list throws. |
-| `io` | Where the CLI writes. Left out, the standard output and the standard error of the process. |
-| `permissionGroups` | The program's permission groups. Left out, there is only the built-in group `all`, which gives every permission. |
-| `instances` | The named values, by the name they are injected under. |
-| `overrides` | Replaces what is registered under a name, as a test double does. |
-| `logger` | The logger of the container. |
+## Startup checks (`WiringError`)
 
-What an application does:
+During `app.start()`, `HarnessRegistry`, `WorkflowRegistry`, and `CliBase` verify the full component graph before any request or CLI command executes — even `--help` and `--version` fail fast if wiring is broken:
 
-| Member | What it does |
-|---|---|
-| `HarnessApplication.create(options)` | Builds the container. Nothing is started yet. |
-| `app.start()` | Runs the start hooks, and with them the checks below. A check that fails throws its own error. |
-| `app.resolve(ClassOrName)` | Gives a component of the program. A run component throws here. |
-| `app.stop()` | Runs the stop hooks and gives the number of them that failed. |
-| `app.container` | The `@asenajs/ioc` container. A run opened by hand takes it. |
+- Every `@Harness` lists in `permissions` every permission used by its tools (including optional `{ required: false }` uses) and **no** extra permissions that none of its tools use.
+- Every harness lists only `@Tool` classes, with no duplicate tool names and no duplicate harness names.
+- Every tool only `@Use`s `@Capability` classes that declare a `permission`.
+- Every permission in `permissionGroups` is listed by at least one registered harness.
+- Every tool listed by a harness, every step listed by a workflow, every command listed by a CLI, and every class referenced by `@Use` (transitively) is registered in the container.
+- Every `@OnFlowStart` method lives on a run-scoped component.
+- Every workflow in `@CLI({ commands })` declares a `command` spec, no two commands share a name, and no workflow belongs to two CLIs.
 
-The kit registers four parts itself: `RunGuard`, `HarnessRegistry`, `WorkflowRegistry` and `CapabilityRegistry`. A program that lists one of them among its components, or gives an instance under one of the `KitNames`, is refused.
+Errors in harnesses, tools, permissions, workflows, or flow steps throw `WiringError` (whose `.problems` array lists each issue). CLI configuration errors throw a plain `Error`.
 
-## What the start checks
+## Inspecting specs and registries
 
-`app.start()` checks that the parts fit. A mistake stops the start with an error that names the classes:
+Read decorator metadata at runtime with `capabilitySpec`, `toolSpec`, `harnessSpec`, `flowStepSpec`, `workflowSpec`, `cliSpec`, and `contextSpec`. Passing an undecorated class throws `UnmarkedClassError` (`capabilitySpec` walks prototypes via `SPECS.nearest` so test-double subclasses inherit specs).
 
-- A harness lists in `permissions` every permission its tools use, and none that no tool uses.
-- A harness lists only classes marked with `@Tool`, no two with the same name, and no two harnesses have the same name.
-- A tool takes only capabilities, and only ones that declare a permission.
-- A permission group lists only permissions that some harness lists.
-- Every tool a harness lists, every flow step a workflow lists and every command a CLI lists is registered in the container.
-- Every class a tool, a flow step or a run component takes with `@Use` is registered in the container.
-- A method marked with `@OnFlowStart` is on a run component.
-- A workflow a CLI lists has a `command`, no two commands of a CLI have the same name, and no workflow is listed by two CLIs.
+Two kit singletons expose the started program's catalog (used by `kerpeten capabilities`):
 
-| Mistakes about | Come as |
-|---|---|
-| Harnesses, tools, workflows and flow steps | A `WiringError`. Its `problems` holds one line for each mistake it found |
-| A CLI | A plain `Error` |
+| Registry | Member | Returns |
+| --- | --- | --- |
+| `CapabilityRegistry` | `.specs` | Sorted `readonly CapabilitySpec[]` across all registered capabilities without instantiating them. |
+| `HarnessRegistry` | `.harnesses` | Sorted `readonly HarnessClass[]` across all registered harnesses. |
 
-A wiring mistake stops every call of the program, help and version included, because the container does not start.
+## Reserved base-class members
 
-## Reading the specs
+TypeScript `private` is erased at runtime. If a subclass defines a property or method with the same name as a `private` member on its base class, it silently shadows the base member at runtime and causes hard-to-read failures. Always run `tsc --noEmit` (`TS2415` catches clashes).
 
-Each decorator keeps the spec it was given, and a function reads it back from the class: `capabilitySpec`, `toolSpec`, `harnessSpec`, `flowStepSpec`, `workflowSpec`, `cliSpec` and `contextSpec`. A class that is not marked throws an `UnmarkedClassError`.
-
-Two of the kit's parts tell what a started program holds. Take them with `@Inject` or `app.resolve`.
-
-| Part | What it gives |
-|---|---|
-| `CapabilityRegistry.specs` | The spec of every registered capability, sorted by name. It builds no capability, so one with `scope: "run"` is listed like every other. |
-| `HarnessRegistry.harnesses` | The class of every registered harness, sorted by harness name. |
-
-Kerpeten prints its `kerpeten capabilities` list from these two.
-
-## Names the base classes use
-
-Do not give a subclass a field or a method with the name of a private member of its base class.
-
-- TypeScript's `private` is checked by the compiler only. At run time such a member replaces the private member, and the base class then calls the wrong one.
-- `tsc` reports the clash (`TS2415`). Bun runs TypeScript without checking types, so a program that is never type-checked fails in a way that is hard to read.
-- Run `tsc --noEmit` on the program to catch a clash.
-
-The other members are the API of the base class. Implement or override them as the pages of the kinds say, and do not use their names for anything else.
-
-| Base class | Private members | Public and protected members |
-|---|---|---|
-| `CapabilityBase` | none | `capabilityName` |
-| `ProcessCapability` | `finish`, `text`, `spawn` | `processSettings`, `collect`, `stream` |
-| `FlowStepBase` | none | `spec`, `name`, `run`, `command`, `execute`, `end` |
+| Base class | Reserved `private` names (do not reuse) | Public / protected API |
+| --- | --- | --- |
+| `CapabilityBase` | *(none)* | `capabilityName` |
+| `ProcessCapability` | `finish`, `text`, `spawn` | `MAX_RUN_MS`, `processSettings`, `collect`, `stream` |
+| `FlowStepBase` | *(none)* | `spec`, `name`, `run`, `command`, `execute`, `end` |
 | `WorkflowBase` | `container`, `permissionGroups`, `parts`, `program`, `chain` | `spec`, `name`, `command`, `finish`, `bind`, `expose`, `commandInput`, `run`, `execute`, `group`, `grant`, `admit`, `rescue` |
-| `HarnessBase` | `tools` | `spec`, `output`, `finalizeRequest`, `instructions`, `context`, `skippedToolCall`, `bind`, `toolbox`, `run` |
+| `HarnessBase` | `tools`, `finalAnswer`, `finalOutput`, `finalRequest`, `noFinalAnswer`, `withNotes`, `resumable`, `contextWindow`, `handedOver`, `anew`, `chars`, `answered`, `takenKey`, `writtenKey`, `drive` | `spec`, `output`, `finalizeRequest`, `instructions`, `context`, `skippedToolCall`, `bind`, `toolbox`, `run`, `runWithNotes` |
 | `ContextBase` | `nonce` | `spec`, `text`, `notes`, `sections`, `dataBlock` |
 | `CliBase` | `container`, `commands` | `spec`, `io`, `bindCommands`, `usage`, `run` |
