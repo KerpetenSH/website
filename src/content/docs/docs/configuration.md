@@ -126,7 +126,7 @@ Left out, Kerpeten sets no limit of its own:
 
 ### The context window
 
-The context window is how many tokens a model can read in one request. Kerpeten uses its size for two things: how much diff [one part](/docs/reviewing/#a-large-diff-in-parts) holds, and when a long session is [compacted](/docs/reviewing/#when-a-session-fills-its-context-window).
+The context window is how many tokens a model can read in one request. Kerpeten uses its size for two things: how much diff [one part](/docs/reviewing/#a-large-diff-in-parts) holds, and when a long session is [compacted](/docs/reviewing/#when-a-session-fills-its-context-window). A part must fit the reviewer and the judge, so its size follows the smaller of the two windows. Each session is compacted by the window of its own model.
 
 The size comes from the first of these that gives one:
 
@@ -145,7 +145,7 @@ models:
 ```
 
 - The log line `context window` says the size and where it came from: `from=config`, `from=provider` or `from=default`.
-- Set `context_window` when the log says `from=default` and the window of your model is not 200,000 tokens. With a number that is too high, a session is compacted too late and the provider refuses the request. With one that is too low, the parts are smaller and a session is compacted earlier than it must be.
+- Set `context_window` when the log says `from=default` and the window of your model is not 200,000 tokens. With a number that is too high, a part can be larger than the model reads, and a session is compacted only when the provider has refused a request as too long. With one that is too low, the parts are smaller and a session is compacted earlier than it must be.
 - A request to the provider that fails does not stop the review. The log has the warning `context window not read from the provider` with the error, and the 200,000 tokens count.
 
 ### Answers that come back wrong
@@ -167,6 +167,8 @@ Each reviewer session and each judge session sends its requests so that the prov
 | `openai` on OpenAI's own endpoint | GPT-5.6 and later: a cache breakpoint after the system message, so parallel sessions share it. Earlier models: the session's own cache key on every request. The answer's form on every step |
 | `openrouter` | The session's id in the `x-session-id` header on every request, so that OpenRouter keeps the session on one upstream provider. On OpenRouter's own endpoint, at most one cache mark per tool message |
 | `openai` behind another `base_url` | Nothing for the cache |
+
+An `anthropic` session marks four places for the cache: the end of its instructions, the description of the change, the diff of the part it is on, and its newest message. What a [compaction](/docs/reviewing/#when-a-session-fills-its-context-window) drops comes after the diff, so the request after it reads the diff from the cache. So does every [finding of one judge session](/docs/reviewing/#the-judge).
 
 The usage lines show `cache read` and `cache write` when the provider reports them; see [Usage](/docs/reviewing/#usage).
 
@@ -375,7 +377,7 @@ All limits are optional:
 limits:
   max_tool_calls: 40                  # tool calls of the reviewer for each part of the diff, 1-1000; left out, there is no limit
   max_duration_minutes: 60            # time for the whole reviewer stage, 1-360; 60 when left out
-  max_reviewer_parallel: 1            # 1-16; 1 reviews all parts in one session, more gives each part its own session
+  max_reviewer_parallel: 4            # 1-16; reviewer sessions at the same time, one for each part; 1 reviews all parts in one session
   max_judge_tool_calls: 15            # tool calls of the judge for each finding, 1-1000; left out, there is no limit
   max_judge_parallel: 1               # 1-16; 1 labels all findings in one session, more gives each finding its own session
   max_judge_duration_minutes: 60      # time for the whole judge stage, 1-360; 60 when left out
@@ -389,27 +391,29 @@ limits:
 
 ### One session or many
 
-By default one reviewer session reviews the whole change, and one judge session labels all its findings. A large diff is [split into parts](/docs/reviewing/#a-large-diff-in-parts), and the session gets them one after the other. This costs the least: the description of the change is sent once, and what the session has read of the repository helps it with the next part.
+A large diff is [split into parts](/docs/reviewing/#a-large-diff-in-parts). By default each part is reviewed in a session of its own, four at the same time, and one judge session labels all the findings.
 
-- `max_reviewer_parallel: 1` is that one reviewer session. A higher number gives each part a session of its own, and at most that many run at the same time.
-- `max_judge_parallel: 1` is that one judge session. A higher number gives each finding a judge session of its own, and at most that many run at the same time.
-- Sessions of their own are faster on a large change and cost more: every session is sent the description of the change again and reads the files it needs by itself. They also put more load on the provider at once.
-- With one session the parts and the findings are worked through in order, so a large review takes longer. Raise `max_duration_minutes` and `max_judge_duration_minutes` when a large review ends as partial with `time_budget`.
+- `max_reviewer_parallel` is the most reviewer sessions that run at the same time, 4 when left out. The others wait for a free place. A lower number is slower and puts less load on the provider at once.
+- `max_reviewer_parallel: 1` is another way of work: [one session reviews the whole change](/docs/reviewing/#one-session-for-the-whole-change). It gets the parts one after the other, and what it has read of the repository helps it with the next part. The description of the change is sent once. The parts are worked through in order, so a large review takes longer: raise `max_duration_minutes` when it ends as partial with `time_budget`.
+- `max_judge_parallel: 1`, the default, is one judge session. [Every finding starts from the start of that session](/docs/reviewing/#the-judge), so the judge sees a finding as a session of its own would, and reads the change and the diff from the prompt cache.
+- A higher `max_judge_parallel` gives each finding a judge session of its own, and at most that many run at the same time. That is faster with many findings and costs more: sessions that start at the same time each pay for the change and the diff, since none of them can read what another is still writing to the cache.
+- With one judge session the findings are worked through in order. Raise `max_judge_duration_minutes` when the judge stage ends as partial with `time_budget`.
 
-> **Upgrading from 0.11.0:** both keys were 4 when left out, and every part and every finding had a session of its own. Set both to 4 to keep that.
+> **Upgrading from 0.11.0:** `max_judge_parallel` was 4 when left out, and every finding had a judge session of its own. Set it to 4 to keep that. `max_reviewer_parallel` is 4 as before.
 
 ### Limits of a review in parts
 
 - `max_tool_calls` holds for each part on its own, in one session and in many. A review of three parts can make three times as many tool calls. `max_judge_tool_calls` holds for each finding in the same way.
 - `max_duration_minutes` holds for the whole reviewer stage. It counts from the start of the review. A part that would start after the time is up is not started, and its files are listed as not reviewed.
-- A diff that is one part is one message to one session.
+- `max_reviewer_parallel` and `max_judge_parallel` count sessions, not requests: one session sends one request at a time.
+- A diff that is one part runs one session.
 
 ### When a limit is reached
 
 | What happens | What Kerpeten does |
 | --- | --- |
 | A judge limit ends the judge stage | The review counts as partial. The findings left unjudged keep a `judge_error` |
-| The reviewer's time ends in a part of a review in parts, or before a part started | The review counts as partial. The files of that part and of the parts after it are [listed as not reviewed](/docs/reviewing/#files-that-were-not-reviewed). The findings written until then are kept |
+| The reviewer's time ends in a part of a review in parts, or before a part started | The review counts as partial. The files of that part, and of every part that was not started, are [listed as not reviewed](/docs/reviewing/#files-that-were-not-reviewed). The findings written until then are kept |
 | A tool call is still running when a model's time is up | Kerpeten stops waiting for it and asks the model for its answer with what it has. The review counts as partial and keeps its findings |
 
 ### Line comments
