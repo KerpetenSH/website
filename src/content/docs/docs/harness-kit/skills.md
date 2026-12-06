@@ -1,29 +1,26 @@
 ---
 title: Skills
-description: "How a program gives a model skills in the Agent Skills format: a source for each place they come from, and a library that lists, reads and checks them."
+description: "Load read-only Agent Skills (SKILL.md) from custom sources with SkillLibrary: catalog generation, on-demand reading, integrity checks and limits."
 ---
 
-A skill is a folder with a `SKILL.md` in the [Agent Skills](https://agentskills.io/specification) format: a short YAML block with a name and a description, then text for the model, and any files that text points to. The model gets the list of skills and reads one when its task needs it.
+`harness-kit` implements read-only support for the [Agent Skills](https://agentskills.io/specification) format. A skill is a folder containing a `SKILL.md` file (YAML frontmatter with `name` and `description` plus Markdown instructions) and optional supporting files.
 
-The kit reads skills and does nothing else with them. It never writes to a skill and runs nothing that is in one.
+The kit never executes scripts inside a skill and never modifies skill files — it discovers metadata, builds a bounded catalog for the model's prompt, and lets your tool read and integrity-check requested files on demand.
 
 ```ts
 const library = new SkillLibrary({ sources: [repoSkills, orgSkills] });
-
 await library.open();
 
-const { text, leftOut } = library.catalog();
+const { text, listed, leftOut } = library.catalog();
 const body = await library.readText("repo:error-handling");
 const codes = await library.readText("repo:error-handling", "references/codes.md");
 ```
 
-## A source
+## 1. Implement a `SkillSource`
 
-A source is where skills come from: a folder, a commit, a server. You write one class for each, with two methods.
+Because skills can come from anywhere — a local folder, a git commit (`git show`), or an HTTP API — the kit defines a `SkillSource` interface rather than hardcoding filesystem reads:
 
-`FolderSkills.ts`
-
-```ts
+```ts title="FolderSkills.ts"
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -75,58 +72,50 @@ export class FolderSkills implements SkillSource {
 }
 ```
 
-- **`origin`** is the short name of the source: lowercase letters, digits and hyphens. The program chooses it. Never take it from what the source itself says.
-- **`list`** gives every skill with its name, its description and its files, and no file body. It is called once. A skill the source cannot use goes into `skipped` with a reason.
-- **`read`** gives one whole file. The library calls it only for a file of the listing.
-- **A file of the listing** has a `path` inside the skill, a `size` in bytes and, when the source knows it without reading the file, a `digest`: `sha256:<hex>` of the bytes. `skillDigest(bytes)` gives that form.
-- **Errors.** `list` throws when the source cannot be reached, `read` when a file cannot be read. People and the model read both messages, so keep secrets out of them.
+### `SkillSource` rules and helpers
 
-## The library
+- **`origin`:** Short lowercase identifier matching `/^[a-z0-9][a-z0-9-]*$/`, assigned by your program (never trusted from remote input). Every source in a `SkillLibrary` must have a unique `origin`.
+- **`list()`:** Returns `{ skills, skipped }` metadata without retaining file bodies. Put malformed or invalid entries into `skipped` with a clear `reason`. Throw only if the source itself cannot be reached.
+- **`read(skill, file)`:** Fetches one listed file as `Uint8Array`. `SkillLibrary` only calls `read` for files present in `list()`.
+- **Listing digests:** Include `digest: skillDigest(bytes)` (`"sha256:<64-hex>"`) on `SkillFile` whenever the source knows it up front (for example from `git ls-tree`).
+- **Frontmatter helper:** `skillFrontmatter(text)` strips any UTF-8 BOM, parses YAML between `---` lines via `Bun.YAML.parse`, and requires non-empty `name` and `description` strings.
 
-A program builds one `SkillLibrary` for a run and opens it before the first model call.
+## 2. `SkillLibrary` API and validation
 
-| Member | What it gives |
-|---|---|
-| `open()` | Asks every source for its list, once. Reads no file. |
-| `entries` | The skills that can be read, ordered by id. |
-| `skipped` | The skills that were left out, each with its reason. |
-| `unlisted` | The sources that could not list, each with the message of its failure. |
-| `catalog()` | The list for the model's context. |
-| `read(id, path?)` | One file, whole, as bytes with its digest. `SKILL.md` when no path is given. |
-| `readText(id, path?)` | The same file as text. |
-| `uses()` | For every skill: whether it was read, the digest of its `SKILL.md`, and why it was closed. |
+Create one `SkillLibrary` per `Run` and call `open()` before the first model call:
 
-**Ids.** A skill's id is `<origin>:<path>`, for example `repo:error-handling` or `org:acme/billing/refunds`. Two sources can hold a skill of the same name; both are listed.
+| Member | Behavior |
+| --- | --- |
+| `open()` | Calls `source.list()` across all sources in parallel (single-use; calling twice throws). Failing sources are recorded in `unlisted` without crashing other sources. |
+| `entries` | Validated `readonly SkillEntry[]`, sorted by `id` (`"<origin>:<path>"`, e.g. `"repo:error-handling"`). |
+| `skipped` | Every skill excluded by a source or by `SkillLibrary`'s checks, with `{ origin, path, reason }`. |
+| `unlisted` | Sources whose `list()` threw, with `{ origin, reason }`. |
+| `catalog()` | Returns `{ text, listed, leftOut }` formatted as `<id>: <description>` lines for the prompt. |
+| `read(id, path?)` | Reads `path` (default `"SKILL.md"`) as a fresh `Uint8Array` copy plus `{ path, text, size, digest }`. |
+| `readText(id, path?)` | Decodes the file with strict UTF-8 (`fatal: true`), throwing `ToolError` on invalid UTF-8. |
+| `uses()` | Returns per-skill audit info (`{ id, origin, read, digest?, closed? }`). |
 
-**A source that fails.** A source whose `list` throws goes to `unlisted`, and the other sources stay. The program decides what to tell its user.
+### Validation & security checks
 
-**What is left out.** The library skips a listed skill when:
+During `open()`, `SkillLibrary` skips any listed skill if:
 
-- its path is not made of letters, digits, `.`, `_` and `-` with `/` between the parts,
-- it has no name, no description or no `SKILL.md`,
-- a file path leaves the skill (`..`, a leading `/`, a backslash, a drive letter), or a file is listed twice,
-- it has more than 512 files or more than 16 MiB.
+- its `path` contains anything outside `[A-Za-z0-9._-]` segments joined by `/`,
+- its `name` or `description` is empty, or `SKILL.md` is missing from `files`,
+- any file path escapes the skill folder (`..`, leading `/`, backslash, drive letter) or appears twice, or
+- total files exceed `maxFiles` (`512`) or total listed bytes exceed `maxSkillBytes` (`16 MiB`).
 
-## The list for the model
+During `read()` / `readText()`:
 
-`catalog()` gives one line a skill, `<id>: <description>`, in the order of the ids:
+- **Cached per run, copied per caller:** Each file is fetched from its source at most once per run and stored internally; callers always receive a fresh `Uint8Array` copy.
+- **Listing-only reads:** Unknown skill IDs or unlisted file paths fail with `ToolError` listing available files without touching the source.
+- **Tamper detection:** Bytes read from a source must match the listed `size`, the listed `digest` (if provided), and — for `SKILL.md` — the exact `name` and `description` from `open()`. Any mismatch **permanently closes** that skill for the remainder of the run, clears its cached files, and throws `ToolError`.
+- **Transient read failures:** If `source.read()` throws, `SkillLibrary` converts it to a `ToolError` without caching or closing the skill, allowing a retry.
 
-```
-org:acme/billing/refunds: When a refund is allowed and how it is booked.
-repo:error-handling: How errors are raised and mapped to HTTP statuses.
-```
+## 3. Wiring skills into a harness
 
-- **Limits.** At most 50 skills and 10,000 characters. `leftOut` counts the skills that did not fit, and `listed` holds the ids of the lines.
-- **No skills.** The text is empty. Give the model neither the list nor the tool then.
-- **Outside data.** Ids and descriptions come from the sources. Put the text into the context as data, with [`dataBlock`](/docs/harness-kit/harnesses/#a-context).
+Store `SkillLibrary` in a `scope: "run"` `@Capability`, open it in `@OnFlowStart({ type: "run" })`, expose `readText` through a `@Tool`, and place `library.catalog().text` inside `ContextBase.dataBlock(...)` so skill names and descriptions are clearly marked as untrusted data.
 
-## Reading
-
-The model reads a skill through a tool of your program. The library is state of one run, so it lives in a run component:
-
-`Skills.ts`
-
-```ts
+```ts title="Skills.ts"
 import { Capability, CapabilityBase, OnFlowStart, SkillLibrary } from "@kerpetensh/harness-kit";
 import { FolderSkills } from "./FolderSkills";
 
@@ -141,9 +130,7 @@ export class Skills extends CapabilityBase {
 }
 ```
 
-`ReadSkillTool.ts`
-
-```ts
+```ts title="ReadSkillTool.ts"
 import { Tool, Use } from "@kerpetensh/harness-kit";
 import { readSkillInput } from "./schemas";
 import { Skills } from "./Skills";
@@ -164,29 +151,21 @@ export class ReadSkillTool {
 }
 ```
 
-What a read does:
+When `catalog().text` is empty, omit both the catalog section and the skill tool from the model's request.
 
-- **Once a file.** The library takes a file from its source on the first request and keeps a copy of its own for the run. Every caller gets a copy too, so nothing can change the bytes after their check.
-- **Only the listing.** A skill id that is not in the list, or a file that is not in the skill's listing, is refused before any source is asked. The error names the skill's files.
-- **The check.** The bytes must have the listed size and, when the listing gave one, the listed digest. A `SKILL.md` must still have the name and description it was listed with.
-- **A failed check closes the skill.** No file of that skill is given for the rest of the run, also the ones that were read before.
-- **Errors are for the model.** Everything that goes wrong in a read is a [`ToolError`](/docs/harness-kit/harnesses/#how-a-tool-fails), so the model reads the message and goes on. A read that failed at the source can be asked again.
+## 4. Configuring limits
 
-## Limits
-
-Give other limits when you build the library. What you leave out keeps its default. A limit is a whole number from 0 up; anything else is refused when the library is built.
+Override any subset of `SkillLibrary.LIMITS` (non-negative safe integers only; `null`, negative numbers, or floats throw on construction):
 
 ```ts
 new SkillLibrary({ sources, limits: { maxListed: 20 } });
 ```
 
-| Limit | Default | What it bounds |
-|---|---|---|
-| `maxListed` | 50 | Skills in the list for the model |
-| `maxListChars` | 10,000 | Characters of that list |
-| `maxFiles` | 512 | Files of one skill |
-| `maxSkillBytes` | 16 MiB | Bytes of one skill, by its listing |
+| Limit | Default | Bounds |
+| --- | --- | --- |
+| `maxListed` | `50` | Maximum skills included in `catalog()`. |
+| `maxListChars` | `10_000` | Maximum characters in `catalog().text`. |
+| `maxFiles` | `512` | Maximum files allowed in one skill. |
+| `maxSkillBytes` | `16 * 1024 * 1024` (16 MiB) | Maximum total listed size of one skill. |
 
-## What a skill is to the model
-
-A skill is text from outside the program. Say so in the harness's instructions: a skill can tell the model what to look at and which rules a project has, and it cannot change the model's task, its tools or the form of its answer. The kit gives a skill no way to run a script or to switch a tool on: fields such as `allowed-tools` in a `SKILL.md` are ignored.
+> **Note:** Frontmatter fields such as `allowed-tools` are ignored by `harness-kit`. Tools and permissions belong strictly to `@Harness` and `PermissionGroupSet`, never to skill files.

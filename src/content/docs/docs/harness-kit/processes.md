@@ -1,15 +1,11 @@
 ---
-title: Starting programs
-description: "How a capability starts another program under a time limit, with collect and stream."
+title: Subprocesses
+description: "Run external commands safely from capabilities with ProcessCapability: no shell, stdin piping, streaming output and enforced timeouts."
 ---
 
-A capability that starts another program extends `ProcessCapability`. Every program it starts has a time limit, so none is left running behind the program that started it.
+In `harness-kit`, subprocesses live in one place: `ProcessCapability`. Keeping process spawning inside capabilities enforces bounded execution times, eliminates shell injection, and makes external commands trivial to swap in tests.
 
-This capability runs git:
-
-`Git.ts`
-
-```ts
+```ts title="Git.ts"
 import {
   Capability,
   ProcessCapability,
@@ -61,7 +57,9 @@ export class Git extends ProcessCapability {
 
     if (outcome.kind === "not_started") throw new Error(`git did not start: ${outcome.error}`);
     if (outcome.kind === "timed_out") throw new Error(`git did not finish within ${outcome.timeoutMs} ms`);
-    if (outcome.kind === "exited" && outcome.exitCode !== 0) throw new Error(`git log failed: ${outcome.stderr.trim()}`);
+    if (outcome.kind === "exited" && outcome.exitCode !== 0) {
+      throw new Error(`git log failed: ${outcome.stderr.trim()}`);
+    }
 
     return text.split("\n").filter((line) => line !== "").slice(0, max);
   }
@@ -72,121 +70,66 @@ export class Git extends ProcessCapability {
 }
 ```
 
-A subclass implements `processSettings` and starts the program with two protected methods: [`collect`](#collect) for the whole output, [`stream`](#stream) for the output chunk by chunk. Both are for the capability's own methods. Other classes call `head()` or `subjects()`, and never `collect`.
+## `processSettings()`
 
-## The settings
+Implement `protected processSettings(): ProcessSettings` to configure the executable for every call:
 
-`processSettings()` gives what every start of the program shares.
+| Field | Type | Description |
+| --- | --- | --- |
+| `command` | `string` | Executable name or path. |
+| `fixedArgs` | `readonly string[]` | Arguments prepended before every invocation's `args`. |
+| `cwd` | `string` | Working directory. |
+| `env` | `"inherit" \| Readonly<Record<string, string>>` | Inherit process environment or pass an explicit variable allowlist. |
 
-| Field | What it is |
-|---|---|
-| `command` | The program. |
-| `fixedArgs` | The arguments that come first in every call. |
-| `cwd` | The working directory. |
-| `env` | `"inherit"` for the environment of the process, or a record of the variables the program gets and no others. |
+- **Evaluated per spawn:** Capabilities with `scope: "run"` can read `@RunValue` fields inside `processSettings()`.
+- **No shell:** Arguments are passed directly to `Bun.spawn` (`[...fixedArgs, ...args]`) without shell interpolation.
 
-- The settings are read each time the program is started. So a capability with `scope: "run"` can take them from the values of its run, as `Git` takes the repository.
-- The program is started without a shell. Its arguments are `fixedArgs` and then the arguments of the call, each passed as it is.
-- It gets no standard input unless the call gives one; see [Standard input](#standard-input).
+## `collect` vs. `stream`
 
-## collect
+Both `collect` and `stream` are `protected` methods called only by methods of your `ProcessCapability` subclass.
 
-`collect(args, timeoutMs?, input?)` runs the program to its end and gives a `ProcessResult`:
+### `collect(args, timeoutMs?, input?)`
 
-| Field | What it is |
-|---|---|
-| `exitCode` | The exit code of the program. |
-| `stdout` | The whole output, as a `Buffer`. |
-| `stderr` | The error output, as a string. |
+Buffers all output and resolves to `ProcessResult` (`{ exitCode: number, stdout: Buffer, stderr: string }`):
 
-- An exit code other than 0 is a result and no error: the capability decides what it means.
-- A program that does not finish within the time limit is killed, and `collect` throws a `ProcessTimeoutError`. Without `timeoutMs` the limit is `ProcessCapability.MAX_RUN_MS`.
-- `collect` keeps the whole output in memory. For a program that may write a lot, use `stream` and stop it.
+- Non-zero `exitCode` resolves normally — your capability interprets exit codes.
+- Exceeding `timeoutMs` (defaults to `ProcessCapability.MAX_RUN_MS`) kills the process and throws `ProcessTimeoutError`.
+- Keep `collect` for bounded outputs; use `stream` when output size is unbounded.
 
-## stream
+### `stream(args, take, timeoutMs, input?)`
 
-`stream(args, take, timeoutMs, input?)` runs the program and gives `take` its output chunk by chunk.
+Streams `stdout` chunks to `take(chunk: Uint8Array): boolean`:
 
-- `take` returns `false` to stop the program.
-- `timeoutMs` is required here.
-- When `take` throws, the program is killed and `stream` throws that error.
+- `timeoutMs` is required.
+- Return `false` from `take` to stop reading and kill the process cleanly (`{ kind: "stopped" }`).
+- Throwing inside `take` kills the process and rethrows your error.
+- Process failures return a `ProcessOutcome` instead of throwing:
 
-`stream` does not throw for a program that fails. It gives a `ProcessOutcome` that says how it went:
+| `outcome.kind` | Meaning | Extra fields |
+| --- | --- | --- |
+| `"exited"` | Process exited on its own | `exitCode`, `stderr` |
+| `"stopped"` | `take` returned `false` and killed the process | — |
+| `"timed_out"` | Exceeded `timeoutMs` and was killed | `timeoutMs` |
+| `"not_started"` | Spawn failed (e.g. executable missing) | `error`, `code?` (`"ENOENT"`, etc.) |
 
-| `kind` | What happened | Other fields |
-|---|---|---|
-| `exited` | The program ended by itself. | `exitCode`, `stderr` |
-| `stopped` | `take` returned `false`, and the program was killed. | none |
-| `timed_out` | The program did not finish within the time limit and was killed. | `timeoutMs` |
-| `not_started` | The program could not be started. | `error`, and `code` when the system named one: `ENOENT` for a program that is not found |
+## Piping standard input
 
-## Standard input
-
-`collect` and `stream` take an optional `input`, a `Uint8Array`. The kit writes it to the standard input of the program and then closes it.
+Both `collect` and `stream` accept an optional `input: Uint8Array` written to the child's `stdin` and closed immediately (passing `undefined` closes `stdin` empty):
 
 ```ts
-const body = new TextEncoder().encode(text);
+const body = new TextEncoder().encode(commentMarkdown);
 const result = await this.collect(["api", "--input", "-", path], 120_000, body);
 ```
 
-- Without `input` the program gets no standard input.
-- A program that ends without reading its input is no error.
-- So a text of any length reaches a program without being one of its arguments. An argument has a length limit, and other users of the machine can see it in the list of processes.
-- `collect` takes the `input` after `timeoutMs`. Pass `undefined` there to keep the default limit, `ProcessCapability.MAX_RUN_MS`.
+- Pass `undefined` as `timeoutMs` in `collect(args, undefined, body)` to keep the default `MAX_RUN_MS` limit.
+- Piping large payloads over `stdin` avoids OS argument-length limits and keeps sensitive text out of process listings (`ps`).
 
-The input came with version 0.2.0 of the kit.
+## Timeouts and safety limits
 
-## The time limit
+- **`ProcessCapability.MAX_RUN_MS` (`300_000` ms / 5 minutes):** Hard upper bound for both `collect` and `stream`. Passing `<= 0`, `NaN`, `Infinity`, or `> MAX_RUN_MS` throws `RangeError` without spawning anything.
+- **What the timer covers:** The clock runs until the child exits **and** both `stdout` and `stderr` reach EOF. On expiry, `ProcessCapability` sends `SIGKILL`, drops pending stream reads, and awaits exit.
+- **Child-of-child caveat:** `SIGKILL` targets only the spawned process, not grandchildren it forked.
+- **`ProcessTimeoutError`:** Exposes `command`, `timeoutMs`, and `message` (`"<command> did not finish within <timeoutMs> ms and was killed"`). Arguments are omitted from `message` so external inputs never leak into error logs.
+- **Relationship to harness `stepDeadline`:** Reaching a harness's `stepDeadline` stops waiting for the tool call, **not** the subprocess. Always set an appropriate `timeoutMs` on `collect`/`stream` calls.
 
-`ProcessCapability.MAX_RUN_MS` is 300000: five minutes. It is the longest a program started by `collect` or `stream` may take.
-
-- `collect` gives the program `MAX_RUN_MS` unless its caller gives a shorter `timeoutMs`.
-- `stream` takes `timeoutMs` from its caller.
-- Both refuse a limit that is not a finite number over 0, or that is over `MAX_RUN_MS`. They throw a `RangeError` and start nothing.
-- The maximum cannot be raised. A program that needs longer than five minutes cannot be run through `ProcessCapability` in this version.
-
-### What the time covers
-
-The time runs until the program has exited and its output and error output are read to their end. It does not end when the program closes its output.
-
-When the time is up:
-
-1. The program is killed with `SIGKILL`.
-2. The reads that are still open are dropped.
-3. The method returns once the program is gone.
-
-That also holds for a program that closes its output and goes on running, and for one that has exited while a program it started keeps the output open.
-
-### What the kill reaches
-
-The kill reaches the started program only. A program that one started in turn is not killed: the method stops waiting for it and returns, and that program goes on until it ends by itself.
-
-## ProcessTimeoutError
-
-`collect` throws it when the time limit killed the program.
-
-| Field | What it is |
-|---|---|
-| `command` | The command of the settings. |
-| `timeoutMs` | The limit that was reached. |
-| `message` | `<command> did not finish within <timeoutMs> ms and was killed` |
-
-The message names the command and the limit, never the arguments, which may hold data from outside.
-
-## Time limits of a harness and of a program
-
-The step deadline of a harness run ends the wait for a tool call, but it does not stop what the tool started; see [Limits](/docs/harness-kit/harnesses/#limits). A program a tool started through a capability goes on until its own time limit.
-
-So give a program a limit that fits the work, and do not count on the harness to end it.
-
-## Names a subclass must not use
-
-`ProcessCapability` has three private methods of its own: `finish`, `text` and `spawn`. A subclass must not declare a field or a method with one of these names.
-
-At run time a method `text()` of the subclass replaces the kit's `text`, and `collect` and `stream` then call the wrong method. For example, a subclass with a method `text()` that calls `collect` ends with `Maximum call stack size exceeded`: `collect` calls `text`, which calls `collect` again.
-
-Run `tsc --noEmit` on the program: it reports the clash as error `TS2415`. [Components](/docs/harness-kit/components/#names-the-base-classes-use) tells why and lists the names of the other base classes.
-
-## Only capabilities start programs
-
-The kit starts programs in one place, `ProcessCapability`. Keep it that way in a program: a tool or a flow step that needs another program takes a capability for it. The capability is then listed, can be given a permission, and can be replaced in a test.
+> **Caution — Reserved `private` method names:** `ProcessCapability` declares `private` methods `finish`, `text`, and `spawn`. Never name a field or method `finish`, `text`, or `spawn` in a subclass (run `tsc --noEmit` to catch `TS2415` clashes before Bun executes the code).

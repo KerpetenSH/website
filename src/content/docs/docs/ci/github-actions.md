@@ -185,5 +185,5 @@ A finding whose line comment is already on the pull request has the action `supp
 
 ## Another provider or endpoint
 
-- The key variable follows the provider in `.kerpeten.yml`: `OPENAI_API_KEY` for `openai`, `OPENROUTER_API_KEY` for `openrouter`.
+- The key variable follows the provider in `.kerpeten.yml`: `ANTHROPIC_API_KEY` for `anthropic`, `OPENAI_API_KEY` for `openai`, `OPENROUTER_API_KEY` for `openrouter`.
 - A model with its own `base_url` also needs `KERPETEN_TRUSTED_ENDPOINTS` in `env`. [Configuration](/docs/configuration/#another-endpoint) says what to put there.

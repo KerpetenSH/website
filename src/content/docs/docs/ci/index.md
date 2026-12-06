@@ -26,7 +26,7 @@ Other systems work the same way. This page lists what a job needs.
 | A clean checkout | The working copy at the last commit of the change, with no changed tracked files. |
 
 - A ChatGPT plan does not work in a pipeline: its sign-in needs a browser on the same machine. Use a model with an API key.
-- Without a version after the name, npm installs the newest Kerpeten on every run. To install the same version on every run, name it: `npm install -g kerpeten@0.7.1`. Writing comments to a GitHub pull request needs 0.3.0 or later. Writing comments to a GitLab merge request, [incremental reviews](/docs/reviewing/#a-later-run) and the [facts the judge marks](/docs/reviewing/#what-the-judge-marks) need 0.4.0 or later.
+- Without a version after the name, npm installs the newest Kerpeten on every run. To install the same version on every run, name it: `npm install -g kerpeten@0.11.0`. Writing comments to a GitHub pull request needs 0.3.0 or later, GitLab and incremental reviews need 0.4.0 or later, and reading `.kerpeten.yml` from the base branch needs 0.10.0 or later.
 
 ## Two ways to name the change
 
@@ -87,7 +87,7 @@ jq -e '[.findings[] | select(.action == "inline")] | length == 0' review.json
 
 ## Cost and time
 
-- In each run the reviewer model goes through the change once, and the judge model is called once for every finding.
+- In each run the reviewer model goes through the change once (or once per part for a large diff), and the judge model is called once for every finding.
 - The [limits](/docs/configuration/#limits) in `.kerpeten.yml` set how long each may run and how many tool calls it may make.
 - A run that reviews an empty change calls no model.
 

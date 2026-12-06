@@ -27,7 +27,8 @@ export const DOC_SECTIONS: readonly DocSection[] = [
   },
   {
     label: "harness-kit",
-    summary: "The framework Kerpeten is built on, as its own npm package. Use it to build your own model harness or CLI.",
+    summary:
+      "A TypeScript IoC framework for Bun to build permission-gated, budgeted LLM harnesses, workflows and CLIs.",
     pages: [
       "docs/harness-kit",
       "docs/harness-kit/first-program",
@@ -35,6 +36,8 @@ export const DOC_SECTIONS: readonly DocSection[] = [
       "docs/harness-kit/runs",
       "docs/harness-kit/workflows",
       "docs/harness-kit/harnesses",
+      "docs/harness-kit/sessions",
+      "docs/harness-kit/pools",
       "docs/harness-kit/skills",
       "docs/harness-kit/models",
       "docs/harness-kit/processes",
