@@ -76,4 +76,4 @@ There is no fallback to another provider.
 - They go to the OpenAI Responses API with the token of your ChatGPT sign-in, so they count against your ChatGPT plan.
 - Every request is streamed and sent with `store: false`.
 - Plan usage does not accept an output token limit, so `max_output_tokens` does not apply to these models.
-- Each session sends its own cache key and session headers on every request, so its requests can read the prompt cache it wrote. The answer's form goes with every step, and a fitting answer in the last step needs no final request; see [The prompt cache](/docs/configuration/#the-prompt-cache).
+- Each session sends its own cache key and session headers on every request, so its requests can read the prompt cache it wrote. Models record findings and verdicts through notebook tools with no separate final request, keeping the prompt prefix cacheable; see [The prompt cache](/docs/configuration/#the-prompt-cache).

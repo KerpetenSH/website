@@ -40,7 +40,7 @@ Mechanical files are left out of the diff: lockfiles, minified files, snapshots,
 The output names every skipped file with its rule:
 
 ```text
-review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v4
+review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v12
 skipped files: 3
   bun.lock (lockfile)
   logo.png (binary)
@@ -407,7 +407,7 @@ kerpeten review --mr 12
 The first run reviews the whole pull request. A later run reviews only the commits that came after the last reviewed one:
 
 ```text
-review: 69435fefd9f2..a81c03e4d7b5, 1 changed files, prompt reviewer v4
+review: 69435fefd9f2..a81c03e4d7b5, 1 changed files, prompt reviewer v12
 scope: incremental, since last reviewed commit 69435fefd9f2
 ```
 
@@ -645,7 +645,7 @@ kerpeten review --dry-run --extra-context - < ticket.txt
 | `title`, `file` | Required in each entry: the title of the finding and its file |
 | `reason` | Optional: why it is not a defect |
 
-- **What the reviewer gets.** One line per entry: the file, the title and, with a `reason`, "marked as not a defect" and the reason. Each of the three is cut to 500 characters and put on one line. The judge does not get them.
+- **What the models get.** One line per entry: the file, the title and, with a `reason`, "marked as not a defect" and the reason. Each of the three is cut to 500 characters and put on one line. Both the reviewer and the judge get them as part of the change context.
 - **How much.** At most 200 entries and 40,000 characters. The rest is left out, and a warning on stderr says how many.
 - **The file.** UTF-8 JSON of at most 5,000,000 bytes. Other keys are ignored.
 - **A bad file** stops the review with exit code 2 before any model is called. The message names the file and the problem: it cannot be read, is too large, is not valid JSON, or is `not a context pack` with the keys that are wrong.
@@ -678,7 +678,7 @@ A change that breaks a rule in your `AGENTS.md` or `CLAUDE.md` is a finding with
 ```
 
 - **Which files.** An `AGENTS.md` or a `CLAUDE.md` in the repository root, tracked at `HEAD`. An untracked rule file is ignored.
-- **Who gets them.** The reviewer gets the text in its message, as data. The judge does not: it reads the rule lines a finding cites with its tools.
+- **Who gets them.** Both the reviewer and the judge get the text in their message, as data. The judge can also verify cited lines with its tools.
 - **Links.** A link that leaves the repository is not read, and that is reported on stderr.
 - **The same text twice.** When both files have the same text, as when `CLAUDE.md` links to `AGENTS.md`, it is sent once.
 - **Long files.** A rule file longer than 40,000 characters is cut, and the cut is reported on stderr like a cut diff.
@@ -710,12 +710,12 @@ With this file, a defect in `migrations/002_orders.ts` is not reported, and an e
 - **It takes the place of the rule files.** When `REVIEW.md` is there, `AGENTS.md` and `CLAUDE.md` are not read. Put the code rules the reviewer should check into `REVIEW.md`.
 - **Which file.** The `REVIEW.md` in the repository root of the branch the change goes into: the commit of `--base`, or the base commit of the pull request. On GitLab that is the last commit of the target branch when the branch of the merge request was last pushed, so a `REVIEW.md` that the target branch got later counts after the next push. It is never read from the change itself.
 - **A pull request cannot change its own instructions.** A change that adds, edits or removes `REVIEW.md` is reviewed with the file of the base branch, and the new file is in force once it is merged. The log warns: `"review instructions of the change are not in force" file=REVIEW.md base=<commit>`. The reviewer sees the edit in the diff and reviews it like any other file.
-- **Who gets it.** The reviewer gets the text in its message on every run, and in every part of a review that is [split into parts](#a-large-diff-in-parts). The judge does not: it reads the lines a finding cites with its tools.
+- **Who gets it.** Both the reviewer and the judge get the text (with line numbers) in their message on every run, and in every part of a review that is [split into parts](#a-large-diff-in-parts).
 - **What it can change.** What the reviewer reports. It cannot change the score, the priority or the action of a finding: those come from [what the judge marks](#what-the-judge-marks). It cannot change the reviewer's tools or the form of its findings either.
 - **Long files.** A `REVIEW.md` can be up to 40,000 characters long. A longer one stops the review with exit code 2 and a message that says how long it is: Kerpeten never cuts it, since a cut would drop instructions without a word. Shorten the file on the base branch.
 - **A file that cannot be read.** A `REVIEW.md` on the base branch that is not a regular file (a link, a submodule), is not UTF-8 text or is too large to read stops the review with exit code 2 before any model call. Kerpeten does not go on without it and does not fall back to the rule files.
 - **In the log.** `"review instructions read" file=REVIEW.md base=<commit> chars=<n>`.
-- **Known limit.** The judge's tools read the head commit. When a change edits `REVIEW.md` and also breaks one of its rules, the line a finding cites can stand elsewhere in the head's file.
+- **Known limit.** The judge's `read_file` tool reads the head commit, whereas the `REVIEW.md` included in its message comes from the base commit. When a change edits `REVIEW.md` and also breaks one of its rules, rely on the base-branch text shown in the prompt.
 
 ## The judge
 
@@ -787,7 +787,7 @@ The priority follows from the impact and the trigger:
 One block for each finding. This is the start of the output of a run:
 
 ```text
-review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v4
+review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v12
 findings: 4
 - src/flows/partialRefund.ts:10-10 [bug] The handling fee is not rounded down to whole cents.
   verdict verified, impact broken, trigger normal, fix_effort easy, origin introduced, priority P1, score 75, action inline
@@ -807,7 +807,7 @@ findings: 4
 | `verdict`, `impact`, `trigger`, `fix_effort`, `origin` | Judge | The facts the judge marks. [What the judge marks](#what-the-judge-marks) lists them |
 | `trigger_condition`, `open_question`, `origin_evidence` | Judge | The sentences behind a label, when there are any |
 | `priority` | Scorer | `P0` to `P3`, from the impact and the trigger |
-| `rationale` | Judge | Why the judge decided so. It also says when the `fix` note is wrong; the note does not change the verdict or the score |
+| `rationale` | Judge | Why the judge decided so. The judge labels the finding itself, not the `fix` note; the note does not change the verdict or the score |
 | `score` | Scorer | 0-100, from the judge's facts |
 | `action` | Scorer | What happens to the finding: `inline` for a comment on its lines, `summary` for the summary comment, `stored` for the run record only |
 | `comment_ref` | Platform | The [comment that holds the finding](#the-written-comments-in-the-output), in a run that wrote it |
@@ -849,6 +849,7 @@ judge tool calls: 22
 | [`parts`](#parts-in-json) | Always: one entry per reviewer session. Empty when no model ran |
 | [`not_reviewed_files`](#parts-in-json) | Always. Empty when every changed file was reviewed |
 | [`skipped_files`](#skipped-files) | Always. Each entry has `file`, `rule` and, for the rule `ignore`, `pattern` |
+| [`skills`, `skipped_skills`, `unlisted_skill_sources`](/docs/skills/#in-the-output) | When the repository has skills or a configured skill source failed to list |
 | `findings` | Always |
 | [`comment_plan`](#the-comment-plan) | When the review has a comment plan |
 | `usage` | Always |
@@ -951,13 +952,13 @@ judge: PARTIAL (time_budget)
 
 | Reason | Line | What happened |
 | --- | --- | --- |
-| `tool_call_budget` | `review:` | The reviewer used up [`limits.max_tool_calls`](/docs/configuration/#limits) |
+| `tool_call_budget` | `review:` | The reviewer used up [`limits.max_tool_calls`](/docs/configuration/#limits) and got one extra step with notebook tools only |
 | `time_budget` | `review:`, `judge:` | The time was up: `max_duration_minutes` for the reviewer, `max_judge_duration_minutes` for the judge stage |
-| `model_error` | `review:` | A model call of the reviewer failed. The reviewer was then asked for its answer with what it had |
+| `model_error` | `review:` | A model call of the reviewer failed (or was cut off at `max_output_tokens`). The session ends at once and keeps any findings already written to its notebook |
 
-- The reviewer keeps the findings it gave. The judge stage is partial only when its time left a finding unjudged; that finding gets a `judge_error`.
-- A judge call that reaches `max_judge_tool_calls` is asked for its answer with what it has. That does not make the stage partial.
-- A judge call whose model step failed gives no verdict, also when its final call still answered: that answer was not made with the checks a verdict needs. The finding gets `judge_error: "model_error: the judge's model step failed: <error>"` and `stored`, so it gets no line comment. That does not make the stage partial.
+- The reviewer keeps the findings it wrote to its notebook. The judge stage is partial only when its time left a finding unjudged; that finding gets a `judge_error`.
+- A judge call that reaches `max_judge_tool_calls` gets one extra step with notebook tools only so it can write its verdict. That does not make the stage partial.
+- A judge call that fails with a model error or ends without writing labels to its notebook gives no verdict. The finding gets `judge_error: "<reason>: <error>"` (for example `model_error: <error>` or `tool_call_budget: the judge ended without a verdict in its notebook`) and `stored`, so it gets no line comment. That does not make the stage partial.
 - When the reviewer gives no answer at all, there is no result: the command ends with exit code 1 and `kerpeten review: the reviewer gave no result (<reason>): <error>`, after one line for each [file that was not reviewed](#files-that-were-not-reviewed).
 
 ## A large diff in parts
@@ -968,9 +969,9 @@ How the parts are made:
 
 - A file is never split. All of its diff is in one part.
 - Files are filled into parts in folder order, so the files of one folder stand together.
-- [Test files](/docs/configuration/#test-files) go into parts of their own, after the code parts. The same reviewer reviews them, and [reports a test that checks nothing](/docs/configuration/#test-files). So a change of code and tests is at least two parts.
+- [Test files](/docs/configuration/#test-files) are packed in the same parts alongside regular code in folder order. The same reviewer reviews them, and reports a test that checks nothing.
 - A file whose diff alone is longer than the budget gets a part of its own, of whatever size. Only the input limit of 400,000 characters [cuts a diff](#a-file-longer-than-the-input-limit).
-- A diff that is one part, such as a small change without test files, runs one session, and that session gets exactly the request a review got before parts existed.
+- A diff that is one part, such as a small change of code and tests that fits within the budget, runs one session, and that session gets exactly the request a review got before parts existed.
 
 What each session gets:
 
@@ -985,12 +986,12 @@ The text output lists the parts when there is more than one, or when a diff was 
 
 ```text
 parts: 3
-  part 1/3 code, 12 files: reviewed
+  part 1/3, 12 files: reviewed
     src/api/orders.ts
     ...
-  part 2/3 code, 1 file, diff cut at 400000 characters: reviewed
+  part 2/3, 1 file, diff cut at 400000 characters: reviewed
     src/generated/schema.ts
-  part 3/3 tests, 4 files: reviewed
+  part 3/3, 4 files: reviewed
     test/api/orders.test.ts
     ...
 ```
@@ -1012,7 +1013,7 @@ review: PARTIAL, not reviewed files: 2
 | --- | --- |
 | `failed` | The session gave no result, because its model failed or it threw |
 | `time_budget` | The session ran out of [time](/docs/configuration/#limits-of-a-review-in-parts). Its findings are kept |
-| `model_error` | A model call of the session failed and it answered with what it had. Its findings are kept |
+| `model_error` | A model call of the session failed and the session stopped early. Any findings already written to its notebook are kept |
 | `not_started` | The time was up, or the provider refused further requests, before the session could start |
 | `diff_unread` | The diff of the file was longer than the input limit, and the session did not read the rest. See below |
 
@@ -1042,7 +1043,6 @@ The reviewer reads at most 400,000 characters of a diff. A file whose diff alone
 ```json
 {
   "part": 2,
-  "kind": "code",
   "files": ["src/generated/schema.ts"],
   "fit": "over_limit",
   "status": "partial",
@@ -1054,7 +1054,6 @@ The reviewer reads at most 400,000 characters of a diff. A file whose diff alone
 
 | Key | What it is |
 | --- | --- |
-| `kind` | `code` or `tests` |
 | `fit` | `within_budget`, `over_budget` for one file longer than the budget, or `over_limit` for one file longer than the input limit |
 | `status` | `reviewed`, `partial`, `failed` or `not_started` |
 | `reason` | Why a part is not `reviewed`: a limit, an error, or `diff_unread` |

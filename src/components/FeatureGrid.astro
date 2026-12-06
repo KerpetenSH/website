@@ -4,9 +4,9 @@ const tools = ["read_file", "list_dir", "grep", "glob", "read_skill"];
 const providers = ["Ollama", "LM Studio", "llama.cpp", "OpenRouter", "Anthropic", "OpenAI", "ChatGPT plan"];
 
 const parts = [
-  { name: "part 1", kind: "code", files: [5, 8, 4, 6, 3] },
-  { name: "part 2", kind: "code", files: [7, 4, 9, 5] },
-  { name: "part 3", kind: "tests", files: [6, 6, 4] },
+  { name: "part 1", files: [5, 8, 4, 6, 3] },
+  { name: "part 2", files: [7, 4, 9, 5] },
+  { name: "part 3", files: [6, 6, 4] },
 ];
 ---
 
@@ -89,13 +89,13 @@ const parts = [
           parts.map((part) => (
             <p class="part-row">
               <span class="part-name">{part.name}</span>
-              <span class={`part-files part-${part.kind}`}>
+              <span class="part-files">
                 {part.files.map((size) => <span style={`flex-grow:${size}`} />)}
               </span>
             </p>
           ))
         }
-        <p class="panel-foot">Test files get parts of their own.</p>
+        <p class="panel-foot">Files of one folder stay together.</p>
       </div>
     </div>
     <div class="card-body">
@@ -235,12 +235,7 @@ const parts = [
     width: 78%;
   }
 
-  .part-tests {
-    width: 56%;
-  }
-
-  .part-tests span {
-    background: var(--k-mark-fill);
-    opacity: 0.9;
+  .part-row:nth-of-type(4) .part-files {
+    width: 62%;
   }
 </style>

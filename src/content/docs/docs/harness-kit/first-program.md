@@ -1,40 +1,41 @@
 ---
-title: A first program
-description: "The smallest working program on harness-kit: a capability, a tool, a harness, a flow step, a workflow and the code that starts them."
+title: "Quickstart: a first program"
+description: "Build a complete, runnable harness-kit program from scratch: capability, tool, harness, flow step, workflow and application entrypoint."
 ---
 
-This page builds a program in which a model reads a text file and summarizes it in one sentence:
+In this guide you will build a small program that asks an LLM to read a local file through a permission-gated tool and return a one-sentence summary:
 
 ```sh
-bun main.ts notes.txt <model-id>
+OPENROUTER_API_KEY=<key> bun main.ts notes.txt <model-id>
 ```
 
-[Install](/docs/harness-kit/#install) the kit and the model packages first.
+Before starting, [install `@kerpetensh/harness-kit`, `@asenajs/ioc`, `zod`, and the AI SDK packages](/docs/harness-kit/#install-and-peer-dependencies), and create the [`tsconfig.json`](/docs/harness-kit/#typescript-and-bun-settings) in your project directory.
 
-The program has one class of each kind a harness needs:
+## What you'll build
 
-| File | Kind | What it does |
-|---|---|---|
-| `TextFile.ts` | Capability | Reads lines of the file |
-| `schemas.ts`, `types.ts` | | The zod schemas and the types |
-| `ReadLinesTool.ts` | Tool | Lets the model read lines |
-| `SummaryHarness.ts` | Harness | The model with the tool |
-| `SummaryStep.ts` | Flow step | Runs the harness |
-| `SummaryWorkflow.ts` | Workflow | Runs the flow step and gives the summary |
-| `main.ts` | | Starts the program |
-| `tsconfig.json` | | The [TypeScript settings](/docs/harness-kit/#typescript-settings) |
+```text
+main.ts
+  └─▶ SummaryWorkflow (@Workflow) ── opens Run({ values: { path, llm, log } })
+        └─▶ SummaryStep (@FlowStep)
+              └─▶ SummaryHarness (@Harness, permissions: ["files:read"])
+                    └─▶ ReadLinesTool (@Tool) ──@Use──▶ TextFile (@Capability, scope: "run")
+```
 
-## A capability
+| File | Kind | Responsibility |
+| --- | --- | --- |
+| `TextFile.ts` | Capability | Reads line ranges from the run's target file |
+| `schemas.ts`, `types.ts` | — | Zod schemas and TypeScript contracts |
+| `ReadLinesTool.ts` | Tool | Exposes `read_lines` to the model |
+| `SummaryHarness.ts` | Harness | Defines instructions, context, tools, and structured output |
+| `SummaryStep.ts` | Flow step | Runs `SummaryHarness` with deadlines and a tool budget |
+| `SummaryWorkflow.ts` | Workflow | Runs the step and extracts the final string |
+| `main.ts` | Entrypoint | Wires components in `HarnessApplication`, starts, runs, and stops |
 
-A capability is the kind of class that reaches outside the program. This one reads a file.
+## 1. Define a capability
 
-- `permission` is the word a run must be given before a tool gets this capability.
-- `scope: "run"` means it belongs to one run.
-- `@RunValue("path")` gives it the `path` of the workflow's input. So it reads the one file the run is about, and the model cannot name another file.
+Capabilities are the only layer allowed to reach outside the program (files, git, HTTP, subprocesses). Marking `TextFile` with `scope: "run"` gives each workflow run its own instance, and `@RunValue("path")` binds it to the `path` field of the workflow's input — so the model can never ask for a different file.
 
-`TextFile.ts`
-
-```ts
+```ts title="TextFile.ts"
 import { Capability, CapabilityBase, RunValue } from "@kerpetensh/harness-kit";
 
 @Capability({
@@ -55,13 +56,11 @@ export class TextFile extends CapabilityBase {
 }
 ```
 
-## The schemas and the types
+## 2. Define schemas and types
 
-Two zod schemas: what the tool takes and what the harness answers.
+Use `zod` schemas for both tool inputs and the harness's structured output. Putting the `LlmAdapter` and `HarnessLogger` in `SummaryInput` keeps the workflow decoupled from a specific provider or console implementation.
 
-`schemas.ts`
-
-```ts
+```ts title="schemas.ts"
 import { z } from "zod";
 
 export const readLinesInput = z.strictObject({
@@ -69,14 +68,12 @@ export const readLinesInput = z.strictObject({
   count: z.int().min(1).max(200),
 });
 
-export const summaryOutput = z.strictObject({ summary: z.string() });
+export const summaryOutput = z.strictObject({
+  summary: z.string(),
+});
 ```
 
-`SummaryInput` is the input of the workflow. The model adapter and the logger come in with it, so the program decides both in one place.
-
-`types.ts`
-
-```ts
+```ts title="types.ts"
 import type { HarnessLogger, LlmAdapter } from "@kerpetensh/harness-kit";
 import type { z } from "zod";
 import type { readLinesInput, summaryOutput } from "./schemas";
@@ -92,17 +89,11 @@ export interface SummaryInput {
 }
 ```
 
-## A tool
+## 3. Define a tool
 
-A tool is something the model can call.
+A tool takes its capabilities via `@Use`. The kit parses raw model arguments against `input` before calling `execute`, and converts any thrown `ToolError` into a clean error message returned to the model so it can recover.
 
-- It takes the capability with `@Use`.
-- The kit checks the input against the schema before `execute` runs, so `execute` gets parsed data.
-- A `ToolError` is an answer to the model and does not fail the program. The model reads the message and can go on.
-
-`ReadLinesTool.ts`
-
-```ts
+```ts title="ReadLinesTool.ts"
 import { Tool, ToolError, Use } from "@kerpetensh/harness-kit";
 import { readLinesInput } from "./schemas";
 import { TextFile } from "./TextFile";
@@ -127,18 +118,11 @@ export class ReadLinesTool {
 }
 ```
 
-## A harness
+## 4. Define the harness
 
-A harness is a model with tools on one request.
+`SummaryHarness` ties together the instructions, initial user message (`context`), allowed `tools`, required `permissions`, and structured `output` schema. At startup, `HarnessApplication` verifies that `permissions` lists `"files:read"` because `ReadLinesTool` uses `TextFile`.
 
-- It lists its tools and every permission those tools use.
-- Its two type arguments are the request, here the path, and the answer.
-- With the kit's model adapters, `instructions` is the system text and `context` is the first user message.
-- After the model has stopped calling tools, the harness sends `finalizeRequest` and reads the answer by the `output` schema. On some providers the model's last text is already the answer and no request is sent; see [The final answer](/docs/harness-kit/harnesses/#the-final-answer).
-
-`SummaryHarness.ts`
-
-```ts
+```ts title="SummaryHarness.ts"
 import { Harness, HarnessBase } from "@kerpetensh/harness-kit";
 import { ReadLinesTool } from "./ReadLinesTool";
 import { summaryOutput } from "./schemas";
@@ -146,8 +130,8 @@ import type { Summary } from "./types";
 
 @Harness({ name: "summary", tools: [ReadLinesTool], permissions: ["files:read"] })
 export class SummaryHarness extends HarnessBase<string, Summary> {
-  protected readonly output = summaryOutput;
-  protected readonly finalizeRequest = "Give the summary now.";
+  protected override readonly output = summaryOutput;
+  protected override readonly finalizeRequest = "Give the summary now.";
 
   protected instructions(): string {
     return "Read the file with read_lines, then summarize it in one sentence.";
@@ -159,16 +143,11 @@ export class SummaryHarness extends HarnessBase<string, Summary> {
 }
 ```
 
-## A flow step
+## 5. Define a flow step
 
-A flow step is one step of a workflow. It takes the harness with `@Inject`, runs it and returns the fields it adds to the state.
+A `@FlowStep` injects singletons with `@Inject` from `@asenajs/ioc`, calls `harness.run()`, and returns an object of new state fields to merge into the workflow state. Notice that `execute` omits an explicit return type annotation so the compiler infers `{ summary: string }` for `After<typeof SummaryStep>`.
 
-- The limits are absolute times. The model may call tools until `stepDeadline`, and its final answer must be there by `finalizeDeadline`.
-- `run.value` is `undefined` when the model gave no final answer.
-
-`SummaryStep.ts`
-
-```ts
+```ts title="SummaryStep.ts"
 import { Inject } from "@asenajs/ioc";
 import { FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
 import { SummaryHarness } from "./SummaryHarness";
@@ -189,23 +168,20 @@ export class SummaryStep extends FlowStepBase {
       log: state.log,
     });
 
-    if (run.value === undefined) throw new Error(`the model gave no summary: ${run.error ?? run.partialReason}`);
+    if (run.value === undefined) {
+      throw new Error(`the model gave no summary: ${run.error ?? run.partialReason}`);
+    }
 
     return { summary: run.value.summary };
   }
 }
 ```
 
-## A workflow
+## 6. Define the workflow
 
-A workflow runs its flow steps in order over one state and builds the result from the final state.
+`@Workflow` checks at compile time that `SummaryStep` receives every field it requires from `SummaryInput` and produces `After<typeof SummaryStep>` for `finish`.
 
-- Its three type arguments are the input, the final state and the result.
-- `After<typeof SummaryStep>` is the state after that step ran: what the step took plus what it added.
-
-`SummaryWorkflow.ts`
-
-```ts
+```ts title="SummaryWorkflow.ts"
 import { type After, Workflow, WorkflowBase } from "@kerpetensh/harness-kit";
 import { SummaryStep } from "./SummaryStep";
 import type { SummaryInput } from "./types";
@@ -218,13 +194,11 @@ export class SummaryWorkflow extends WorkflowBase<SummaryInput, After<typeof Sum
 }
 ```
 
-## The program
+## 7. Wire and run the application
 
-The program lists its components, starts the container and runs the workflow. `AiSdkAdapter.fromSettings` builds the model adapter from a provider, a model id and an API key.
+`HarnessApplication.create` registers your components, `app.start()` validates all wiring and permissions, and `workflow.run()` opens a `Run` and executes the pipeline.
 
-`main.ts`
-
-```ts
+```ts title="main.ts"
 import { HarnessApplication } from "@kerpetensh/harness-kit";
 import { AiSdkAdapter } from "@kerpetensh/harness-kit/ai-sdk";
 import { ReadLinesTool } from "./ReadLinesTool";
@@ -235,7 +209,9 @@ import { TextFile } from "./TextFile";
 
 const [path, model] = process.argv.slice(2);
 
-if (path === undefined || model === undefined) throw new Error("usage: bun main.ts <file> <model-id>");
+if (path === undefined || model === undefined) {
+  throw new Error("usage: bun main.ts <file> <model-id>");
+}
 
 const llm = AiSdkAdapter.fromSettings({
   provider: "openrouter",
@@ -262,29 +238,29 @@ try {
 }
 ```
 
-Run it from the directory that holds `tsconfig.json`:
+Run it from the directory containing `tsconfig.json`:
 
 ```sh
-OPENROUTER_API_KEY=<key> bun main.ts notes.txt <model-id>
+OPENROUTER_API_KEY=<key> bun main.ts notes.txt anthropic/claude-sonnet-4
 ```
 
-It prints the one-sentence summary. With an empty key, `fromSettings` throws `the API key is empty` before anything starts.
+> **Tip — Running locally with Ollama:** Replace `provider: "openrouter"` with `provider: "openai"`, set `baseUrl: "http://localhost:11434/v1"`, pass any non-empty string for `apiKey` (e.g. `"local"`), and pass the pulled model tag as `<model-id>`. See [Models and providers](/docs/harness-kit/models/#openai-and-local-servers).
 
-The example uses OpenRouter. Any provider of [Models](/docs/harness-kit/models/) works the same way, also a model server on your machine: `provider: "openai"` with its `baseUrl`, such as `http://localhost:11434/v1` for Ollama.
+## What happened at runtime
 
-## What happened
-
-1. `HarnessApplication.create` built the container from the five classes. Every class a list names must be among the components: the tool the harness lists, the capability the tool takes, the flow step the workflow lists.
-2. `app.start()` checked the wiring. The harness lists `files:read`, the permission of the capability its tool uses. Without it the start stops with a `WiringError`.
-3. `workflow.run` opened a run. No permission group was named, so the run's grant gives every permission. The input became the values of the run, and that is where `@RunValue("path")` reads the path from.
-4. The flow step ran the harness. On the first tool call the run built `TextFile`, once, and the tool's `@Use` field read that instance.
-5. The model stopped calling tools, the harness asked for the final answer, and the flow step put the summary into the state.
+1. `HarnessApplication.create` registered the five classes in an `@asenajs/ioc` container.
+2. `app.start()` ran `HarnessWiring.check` and `FlowPlan` verification: it confirmed that `ReadLinesTool` is registered, that `TextFile` declares a permission, and that `SummaryHarness` lists `"files:read"`.
+3. `workflow.run` opened a `Run` with the built-in `all` grant and stored `{ path, llm, log }` as run values for `@RunValue("path")`.
+4. When the model called `read_lines`, the `Run` lazily constructed `TextFile` once, verified `files:read` against the grant, and cached the instance for the rest of the run.
+5. After the model finished reading, `SummaryHarness` obtained a structured `Summary` matching `summaryOutput` (via `closingAnswer` or `finalizeRequest`), and `SummaryWorkflow.finish` returned `state.summary`.
 
 ## Where to go next
 
-| You want to | Read |
-|---|---|
-| Make the workflow a command with flags and an exit code | [Workflows, commands and the CLI](/docs/harness-kit/workflows/) |
-| Give a run less than every permission | [Runs and permissions](/docs/harness-kit/runs/) |
-| Read what a harness run reports when it hits a limit | [Tools, harnesses and contexts](/docs/harness-kit/harnesses/) |
-| Test the program without a model | [Testing](/docs/harness-kit/testing/) |
+| Goal | Read |
+| --- | --- |
+| Learn all component kinds, DI rules, and startup checks | [Components and wiring](/docs/harness-kit/components/) |
+| Restrict tools with permission groups and per-run hooks | [Runs and permissions](/docs/harness-kit/runs/) |
+| Turn `SummaryWorkflow` into a strict CLI command with flags & exit codes | [Workflows, commands and the CLI](/docs/harness-kit/workflows/) |
+| Collect notes incrementally or compact long sessions | [Notebooks, assignments and compaction](/docs/harness-kit/sessions/) |
+| Run a harness across many jobs in parallel | [Parallel pools](/docs/harness-kit/pools/) |
+| Test the workflow without calling a live model | [Testing](/docs/harness-kit/testing/) |

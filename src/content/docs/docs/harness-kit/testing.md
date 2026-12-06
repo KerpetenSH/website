@@ -1,37 +1,31 @@
 ---
 title: Testing
-description: "How to test code built on the kit: a command through the CLI, a harness in a test run, doubles for capabilities and a scripted model."
+description: "Test CLIs, workflows, harnesses, notebooks, tools and run components deterministically with captured Io, test Runs, ScriptedLlm and MockLanguageModelV4."
 ---
 
-The package has no test helpers of its own. A test uses what the kit already has: the application takes its values as options, a run can be opened by hand, and a model is an interface.
+`harness-kit` needs no external mocking framework or dedicated `/testing` subpath. Applications accept swappable `io`, `instances`, and `overrides`; `Run` supports `{ test: true }` with `.give(...)`; and models implement a small `LlmAdapter` interface (or wrap AI SDK's `MockLanguageModelV4`).
 
-The examples use `bun test` and the program of the earlier pages.
+All examples below use `bun test` and assume you run from the directory containing `tsconfig.json`.
 
-## Choosing a level
+## Choosing a test level
 
-| You test | Use |
-|---|---|
-| A command, from the command line to the exit code and the printed lines | an application with a captured `io`, and `cli.run(argv)` |
-| A workflow | an application, and `workflow.run(input)` with a scripted model |
-| A harness with its tools | a test run, and `harness.run(request, options)` with a scripted model |
-| One tool | a test run, and `harness.toolbox(run).execute(name, input)` |
-| One run component or one flow step | a run over a started container |
+| Target | Setup |
+| --- | --- |
+| Full CLI command (`argv` → stdout/stderr + exit code) | `HarnessApplication.create({ io, instances, overrides })` + `cli.run(argv)` |
+| Full workflow | `HarnessApplication.create(...)` + `workflow.run(input)` with a scripted `LlmAdapter` |
+| Harness (`run` or `runWithNotes`) | `new Run(grant, { test: true }).give(Capability, double)` + `harness.run(...)` |
+| Single tool or permission denial | `new Run(grant, { test: true })` + `harness.toolbox(run).execute(name, input)` |
+| Run component or flow step in isolation | `HarnessApplication` + `Run({ container: app.container, test: true, values })` |
+| Real `AiSdkAdapter` formatting, cache marks, or compaction | `new AiSdkAdapter({ model: new MockLanguageModelV4(...), ... })` |
 
-Test a rule about what the user sees at the command level: an exit code, a message, the order of two things.
+## 1. Testing a CLI command
 
-## A command
+Capture `io` and inject a test `env` via `instances` so commands never touch `console` or real environment variables:
 
-`HarnessApplication.create` takes what a test wants to replace:
+```ts title="cli.test.ts"
+import { expect, test } from "bun:test";
+import { ExitCode, HarnessApplication } from "@kerpetensh/harness-kit";
 
-| Option | What it replaces |
-|---|---|
-| `io` | Where the printed lines go |
-| `instances` | The named values |
-| `overrides` | What is registered under a name, a component or an instance, with an object the test gives |
-
-`cli.run` gives the exit code.
-
-```ts
 test("summarize without a key is a usage error", async () => {
   const out: string[] = [];
   const err: string[] = [];
@@ -44,26 +38,24 @@ test("summarize without a key is a usage error", async () => {
 
   await app.start();
 
-  const cli = await app.resolve(NotesCli);
-  const code = await cli.run(["summarize", "--file", "notes.txt", "--model", "some-model"]);
+  try {
+    const cli = await app.resolve(NotesCli);
+    const code = await cli.run(["summarize", "--file", "notes.txt", "--model", "some-model"]);
 
-  expect(code).toBe(ExitCode.USAGE);
-  expect(err).toEqual(["notes summarize: OPENROUTER_API_KEY is not set"]);
-  expect(out).toEqual([]);
-
-  await app.stop();
+    expect(code).toBe(ExitCode.USAGE);
+    expect(err).toEqual(["notes summarize: OPENROUTER_API_KEY is not set"]);
+    expect(out).toEqual([]);
+  } finally {
+    await app.stop();
+  }
 });
 ```
 
-This works because the program prints through the io and reads the environment from a named value. A component that calls `console.log` or reads `process.env` itself cannot be tested this way.
+## 2. Writing a `ScriptedLlm`
 
-## A scripted model
+Implement `LlmAdapter` directly when you want zero AI SDK dependencies in a test:
 
-A model is an `LlmAdapter`, so a test can give a small one of its own. This one makes the tool calls it is given and then gives a fixed answer. It keeps the results of the calls for the test to read.
-
-`ScriptedLlm.ts`
-
-```ts
+```ts title="ScriptedLlm.ts"
 import type { LlmAdapter, LlmSession, LlmToolCall, LlmToolResult } from "@kerpetensh/harness-kit";
 
 export class ScriptedLlm implements LlmAdapter {
@@ -92,30 +84,19 @@ export class ScriptedLlm implements LlmAdapter {
 }
 ```
 
-- It needs none of the model packages.
-- `closingAnswer` gives `undefined`, so the harness always asks `finalize` for the answer. A session must have the method; without it `run` throws before the first model call.
-- It skips what a real adapter does, such as the check of a call against the schema before the tool runs. The tool's own check still runs.
+- `closingAnswer` is required on every `LlmSession` (returning `undefined` delegates to `finalize`).
+- If you test `assignments` or `contextWindow`, also implement `send`, `summarize`, `restart`, and `recent` on the returned `LlmSession`.
 
-## A test run
+## 3. Testing a harness (`run` and `runWithNotes`)
 
-`new Run(grant, setup)` opens a run by hand. With `test: true`, a harness may run in it without a workflow.
-
-| Field of `setup` | What it is |
-|---|---|
-| `test` | `true` marks the run of a test: a harness runs in it without a workflow. |
-| `values` | The values its components read with `@RunValue`. |
-| `container` | The container that builds the run components. Without one, the run holds only what it is given. |
-
-The grant comes from a `PermissionGroupSet`. This one gives every permission:
+Open a standalone run with `{ test: true }` and attach fake capabilities using `run.give(Class, instance)`:
 
 ```ts
 const everything = new PermissionGroupSet({}).grant(PermissionGroupSet.ALL);
-```
+const quiet = () => {};
+const log = { debug: quiet, info: quiet, warn: quiet };
 
-`run.give(Class, instance)` gives the run a ready instance. The run never builds that class: it takes the instance as it is, builds nothing the instance's class takes with `@Use`, and runs none of its hooks.
-
-```ts
-test("the harness reads the file and gives the summary", async () => {
+test("the harness reads the file and returns the summary", async () => {
   const run = new Run(everything, { test: true }).give(TextFile, new FixedFile());
 
   const llm = new ScriptedLlm(
@@ -138,33 +119,48 @@ test("the harness reads the file and gives the summary", async () => {
 });
 ```
 
-- The test names the run in the options of `harness.run`, and builds the harness with `new`. A harness that no container built makes its own tool objects the first time it runs.
-- A run without a container refuses every class it was not given, with an error that names the class.
-- `log` is a logger that does nothing:
+To test a `runWithNotes` harness, pass a `Notebook` and drive `write_note` calls from `ScriptedLlm` (or `MockLanguageModelV4`):
 
 ```ts
-const quiet = () => {};
-const log = { debug: quiet, info: quiet, warn: quiet };
+test("the harness writes notes into the notebook", async () => {
+  const run = new Run(everything, { test: true }).give(TextFile, new FixedFile());
+  const notebook = new Notebook({ entry: findingSchema, holds: "one finding" });
+
+  const llm = new ScriptedLlm(
+    [{ id: "call-1", name: Notebook.WRITE, input: { key: "f1", note: { line: 1, title: "Bug" } } }],
+    undefined,
+  );
+
+  const result = await new ReviewHarness().runWithNotes(
+    "notes.txt",
+    { llm, run, limits: { maxToolCalls: 5, stepDeadline: Date.now() + 5_000, finalizeDeadline: Date.now() + 5_000 }, now: Date.now, log },
+    notebook,
+  );
+
+  expect(result.value).toEqual([{ line: 1, title: "Bug" }]);
+  expect(result.toolCalls).toBe(0); // notebook calls do not consume maxToolCalls
+});
 ```
 
-## One tool
+- `run.give(Class, instance)` supplies a ready instance directly without resolving `@Use` dependencies or running `@OnFlowStart` hooks on that instance.
+- Without a `container` in `RunSetup`, any `@Use` not supplied via `.give(...)` throws an error naming the missing class.
 
-`harness.toolbox(run)` gives the tools of the harness inside one run. `execute(name, input)` runs one as a tool call does and gives the outcome: `{ ok: true, output }` or `{ ok: false, error }`.
+> **Note:** If you construct a fake `HarnessRun` object by hand in a flow-step test, remember to include `assignments: []` and `compactions: 0` (added alongside multi-assignment and compaction support).
+
+## 4. Testing a single tool and permission denial
+
+Use `harness.toolbox(run).execute(name, input)` to invoke tool validation, permission checks, and execution directly:
 
 ```ts
-test("read_lines gives the lines and refuses a wrong input", async () => {
+test("read_lines returns lines and rejects invalid input", async () => {
   const run = new Run(everything, { test: true }).give(TextFile, new FixedFile());
   const toolbox = new SummaryHarness().toolbox(run);
 
   expect(await toolbox.execute("read_lines", { from: 1, count: 2 })).toEqual({ ok: true, output: "one\ntwo" });
   expect(await toolbox.execute("read_lines", { from: 0, count: 2 })).toMatchObject({ ok: false });
 });
-```
 
-A grant can be written by hand to test what a tool does without a permission:
-
-```ts
-test("read_lines fails without the permission", async () => {
+test("read_lines fails when the grant lacks files:read", async () => {
   const run = new Run({ group: "none", every: false, permissions: [] }, { test: true });
   const outcome = await new SummaryHarness().toolbox(run).execute("read_lines", { from: 1, count: 2 });
 
@@ -175,13 +171,11 @@ test("read_lines fails without the permission", async () => {
 });
 ```
 
-## A double in the container
+## 5. Container doubles
 
-A double for a component is a subclass marked with the same name, listed in place of the original. A class and a subclass registered under one name are one component of a run, so every `@Use` of the original gets the double.
+For workflow tests, swap a capability across the whole container by registering a subclass under the **exact same `@Capability` name and `permission`**, or by passing `overrides` to `HarnessApplication.create`:
 
-`FixedFile.ts`
-
-```ts
+```ts title="FixedFile.ts"
 import { Capability } from "@kerpetensh/harness-kit";
 import { TextFile } from "./TextFile";
 
@@ -198,77 +192,74 @@ export class FixedFile extends TextFile {
 }
 ```
 
-The double declares the same `permission` as its base class; another one throws when the class is defined.
-
 ```ts
-test("the workflow runs with the double in place of the file", async () => {
+test("workflow resolves FixedFile in place of TextFile", async () => {
   const app = await HarnessApplication.create({
     components: [FixedFile, ReadLinesTool, SummaryHarness, SummaryStep, SummaryWorkflow],
   });
 
   await app.start();
 
-  const llm = new ScriptedLlm(
-    [{ id: "call-1", name: "read_lines", input: { from: 1, count: 2 } }],
-    { summary: "Two lines." },
-  );
+  try {
+    const llm = new ScriptedLlm(
+      [{ id: "call-1", name: "read_lines", input: { from: 1, count: 2 } }],
+      { summary: "Two lines." },
+    );
 
-  const workflow = await app.resolve(SummaryWorkflow);
+    const workflow = await app.resolve(SummaryWorkflow);
 
-  expect(await workflow.run({ path: "unused.txt", llm, log })).toBe("Two lines.");
-  expect(llm.results[0]?.output).toBe("one\ntwo");
-
-  await app.stop();
+    expect(await workflow.run({ path: "unused.txt", llm, log })).toBe("Two lines.");
+    expect(llm.results[0]?.output).toBe("one\ntwo");
+  } finally {
+    await app.stop();
+  }
 });
 ```
 
-`ReadLinesTool` still says `@Use(TextFile)`. The run builds `FixedFile`, because that is the class registered as `capability:text-file`.
+`ReadLinesTool` still declares `@Use(TextFile)`, and `Run` constructs `FixedFile` because `FixedFile` owns `"capability:text-file"`.
 
-## A run component or a flow step
+## 6. Testing run components and flow steps
 
-A run over a started container builds run components as a workflow's run does.
-
-| You want | Do this |
-|---|---|
-| A run component | `run.ready(Class)` gives the ready instance. |
-| To call a flow step by hand | Do what the workflow does: `run.prepare(step)` first, then `execute` inside the run. Without `prepare`, a `@Use` field of the step throws. |
-
-Take the step from the container and do not build it with `new`, so that its `@Inject` fields are set.
+Pass `container: app.container` and `values` to `Run` to test run components and individual flow steps with full `@Inject`, `@Use`, `@RunValue`, and `@OnStart` support:
 
 ```ts
-test("a run component and a flow step by hand", async () => {
+test("run.ready builds run components and run.prepare prepares a step", async () => {
   const app = await HarnessApplication.create({
     components: [FixedFile, ReadLinesTool, SummaryHarness, SummaryStep, SummaryWorkflow],
   });
 
   await app.start();
 
-  const run = new Run(everything, { container: app.container, test: true, values: { path: "unused.txt" } });
-  const file = await run.ready(TextFile);
+  try {
+    const run = new Run(everything, { container: app.container, test: true, values: { path: "unused.txt" } });
+    const file = await run.ready(TextFile);
 
-  expect(await file.lines(1, 2)).toEqual(["one", "two"]);
+    expect(await file.lines(1, 2)).toEqual(["one", "two"]);
 
-  const step = await app.resolve(SummaryStep);
-  const llm = new ScriptedLlm([], { summary: "Nothing read." });
+    const step = await app.resolve(SummaryStep);
+    const llm = new ScriptedLlm([], { summary: "Nothing read." });
 
-  await run.prepare(step);
+    await run.prepare(step);
+    const added = await RunScope.enter(run, () => step.execute({ path: "unused.txt", llm, log }));
 
-  const added = await RunScope.enter(run, () => step.execute({ path: "unused.txt", llm, log }));
-
-  expect(added).toEqual({ summary: "Nothing read." });
-
-  await app.stop();
+    expect(added).toEqual({ summary: "Nothing read." });
+  } finally {
+    await app.stop();
+  }
 });
 ```
 
-Give the run every value its components read with `@RunValue`. A missing one throws when the field is read.
+## 7. Testing with `MockLanguageModelV4`
 
-## A scripted model of the AI SDK
-
-To test with the kit's real adapter and no network, give `AiSdkAdapter` a mock model of the AI SDK. `MockLanguageModelV4` comes from `ai/test`. Each call of `doGenerate` is one answer of the model; this model answers every call with the same text.
+To test `AiSdkAdapter` end-to-end (schema checks, prompt-cache breakpoints, tool loops, compaction) without hitting the network, wrap `MockLanguageModelV4` from `ai/test`:
 
 ```ts
-test("the harness works with a scripted model of the AI SDK", async () => {
+import { expect, test } from "bun:test";
+import { HarnessApplication, PermissionGroupSet, Run } from "@kerpetensh/harness-kit";
+import { AiSdkAdapter } from "@kerpetensh/harness-kit/ai-sdk";
+import { MockLanguageModelV4 } from "ai/test";
+
+test("AiSdkAdapter runs with MockLanguageModelV4", async () => {
   const model = new MockLanguageModelV4({
     provider: "test",
     modelId: "scripted",
@@ -299,17 +290,5 @@ test("the harness works with a scripted model of the AI SDK", async () => {
 });
 ```
 
-- The model is called twice: once in the tool phase, where it calls no tool, and once for the final answer.
-- A tool call is a content part of type `tool-call` with a `toolCallId`, a `toolName` and the input as a JSON string, in an answer whose finish reason is `tool-calls`.
-- The shape of a mock answer belongs to the AI SDK and changes with the SDK's version.
-
-## What the tests of this page import
-
-```ts
-import { expect, test } from "bun:test";
-import { ExitCode, HarnessApplication, PermissionGroupSet, Run, RunScope } from "@kerpetensh/harness-kit";
-import { AiSdkAdapter } from "@kerpetensh/harness-kit/ai-sdk";
-import { MockLanguageModelV4 } from "ai/test";
-```
-
-Run the tests from the project directory, so that Bun reads the decorator setting of its `tsconfig.json`; see [TypeScript settings](/docs/harness-kit/#typescript-settings).
+- Return `{ type: "tool-call", toolCallId, toolName, input: JSON.stringify(...) }` parts with `finishReason: { unified: "tool-calls", raw: undefined }` to simulate tool calls.
+- Because `MockLanguageModelV4`'s shape belongs to `ai`, check `node_modules/ai` types whenever upgrading `ai`.

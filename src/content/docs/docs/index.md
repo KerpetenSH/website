@@ -59,7 +59,7 @@ The models are yours to pick: a [local model](/docs/configuration/#local-models)
 One block for each finding. This is the start of the output of a run on a small test repository:
 
 ```text
-review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v4
+review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v12
 findings: 4
 - src/flows/partialRefund.ts:10-10 [bug] The handling fee is not rounded down to whole cents.
   verdict verified, impact broken, trigger normal, fix_effort easy, origin introduced, priority P1, score 75, action inline
@@ -94,9 +94,9 @@ A model of `anthropic`, `openai` or `openrouter` can also send its requests to [
 ## How it works
 
 1. **Change.** Kerpeten takes the diff between the base and `HEAD`.
-2. **Reviewer.** The reviewer model reads the diff and the project's [`REVIEW.md`](/docs/reviewing/#reviewmd) or rule files, looks into the repository with its read-only tools and reports findings. A large diff is [split into parts](/docs/reviewing/#a-large-diff-in-parts), each reviewed in a session of its own.
+2. **Reviewer.** The reviewer model reads the diff, the project's [`REVIEW.md`](/docs/reviewing/#reviewmd) or rule files, and any repository [skills](/docs/skills/), looks into the repository with its read-only tools and records suspected defects in its notebook. A large diff is [split into parts](/docs/reviewing/#a-large-diff-in-parts), each reviewed in a session of its own.
 3. **Filter.** Findings that point to a file or to lines that do not exist are dropped, and so are findings that repeat one of an earlier part.
-4. **Judge.** Each finding goes to the judge model in its own call. The judge checks it against the code and labels it `verified`, `unverified` or `refuted`.
+4. **Judge.** Each finding goes to the judge model in its own call. The judge receives the change context of the finding's part, checks the finding against the code with its read-only tools and labels it `verified`, `unverified` or `refuted`.
 5. **Scorer.** The labels become a score from 0 to 100. The score decides what happens to the finding: a comment on its line, a line in the summary, or nothing.
 6. **Comment plan.** For a pull request or merge request, Kerpeten decides which findings become comments on lines of the diff, which go to the one summary comment and which are already written.
 7. **Comments.** Without `--dry-run`, Kerpeten writes the plan to the pull request or merge request: the line comments together, then the summary comment. With `--dry-run` it only shows the plan.
@@ -127,8 +127,8 @@ The flags of `review`:
 `kerpeten self-check` prints one line per prompt and one for the round trip:
 
 ```text
-self-check: reviewer prompt v7 embedded, sha256 <hash>
-self-check: judge prompt v7 embedded, sha256 <hash>
+self-check: reviewer prompt v12 embedded, sha256 <hash>
+self-check: judge prompt v12 embedded, sha256 <hash>
 self-check: model SDK round trip passed: tool call, tool result and structured output
 ```
 
