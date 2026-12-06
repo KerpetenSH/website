@@ -79,7 +79,6 @@ An answer may be at most 1,000 characters. A longer one is refused with `The ans
 | [`comment_language`](#comment-language) | The language of the findings | `en` |
 | [`ignore`](#skipped-files) | More changed files to leave out of the diff | Only the built-in rules apply |
 | [`include`](#skipped-files) | Changed files that are always reviewed | None |
-| [`tests`](#test-files) | More changed files that are tests | Only the built-in patterns apply |
 | [`skills`](#skills) | `paths`: the folders that hold the project's [skills](/docs/skills/) | `.kerpeten/skills` |
 | [`limits`](#limits) | Tool calls, time and line comments | No tool call limit, 60 minutes, 10 line comments |
 | [`scoring`](#scoring) | The points behind the score of a finding | See [Scoring](#scoring) |
@@ -108,6 +107,7 @@ kerpeten review: the reviewer API key is missing; set OPENROUTER_API_KEY
 | `provider` | `openrouter`, `anthropic`, `openai` or `chatgpt`. A [local model](#local-models) uses `openai` |
 | `model` | The model id as the provider writes it |
 | `max_output_tokens` | Optional, 1-1000000 |
+| `context_window` | Optional, 16000-10000000: the size of the model's [context window](#the-context-window) in tokens |
 | `effort` | Optional, `low`, `medium` or `high`. A `chatgpt` model also takes `xhigh` and `max` |
 | `base_url`, `api_key_env` | Optional, for [another endpoint](#another-endpoint) |
 
@@ -124,6 +124,30 @@ Left out, Kerpeten sets no limit of its own:
 | Anthropic behind another `base_url` | The limit of that model is not known, so the setting is required. Without it the review stops before any model is called |
 | A model on Anthropic's own API that the SDK does not know yet | The first request fails with an error that asks for the setting |
 
+### The context window
+
+The context window is how many tokens a model can read in one request. Kerpeten uses its size for two things: how much diff [one part](/docs/reviewing/#a-large-diff-in-parts) holds, and when a long session is [compacted](/docs/reviewing/#when-a-session-fills-its-context-window).
+
+The size comes from the first of these that gives one:
+
+| Where it comes from | When |
+| --- | --- |
+| `context_window` of the model in `.kerpeten.yml` | Always, when it is set. The provider is then not asked |
+| The provider | `anthropic` and `openrouter` say the size for a model. Kerpeten asks once per model, before the model's first session |
+| 200,000 tokens | `openai`, `chatgpt` and a [local model](#local-models) do not say it. So does a model the provider does not know, and a request that failed |
+
+```yaml
+models:
+  reviewer:
+    provider: openai
+    model: <model-id>
+    context_window: 400000
+```
+
+- The log line `context window` says the size and where it came from: `from=config`, `from=provider` or `from=default`.
+- Set `context_window` when the log says `from=default` and the window of your model is not 200,000 tokens. With a number that is too high, a session is compacted too late and the provider refuses the request. With one that is too low, the parts are smaller and a session is compacted earlier than it must be.
+- A request to the provider that fails does not stop the review. The log has the warning `context window not read from the provider` with the error, and the 200,000 tokens count.
+
 ### Answers that come back wrong
 
 When the final answer of the reviewer or the judge comes back empty or does not fit the expected form, the same request is sent again, up to three times in all. If all three fail:
@@ -135,7 +159,7 @@ On a ChatGPT plan and on OpenAI's own endpoint, a model that stops calling tools
 
 ### The prompt cache
 
-Each reviewer session and each judge call sends its requests so that the provider can read the repeated start of the prompt from its cache:
+Each reviewer session and each judge session sends its requests so that the provider can read the repeated start of the prompt from its cache:
 
 | Provider | What the requests carry |
 | --- | --- |
@@ -316,38 +340,13 @@ A review [lists every skipped file](/docs/reviewing/#skipped-files) with its rul
 
 > **Upgrading from 0.3.0:** `ignore` used to replace a default of two patterns. Now it adds to the built-in rules, so `ignore: []` no longer means "review everything". Write `include: ["**"]` for that.
 
-## Test files
-
-Kerpeten keeps test files apart from code. When it [splits a diff into parts](/docs/reviewing/#a-large-diff-in-parts), test files go into parts of their own. The same reviewer reviews them, after the code parts.
+## Test code
 
 The reviewer reads changed test code like any other code, wherever it stands: in a test file, or beside the code as in Rust or Zig. A test with an assertion that cannot fail, or a test that never checks what its name says, is a finding of the category `bug`. A test that could be stricter or cover more cases is not reported, and neither is a missing test.
 
-These patterns always mark a test file:
+Test files are filled into the [parts](/docs/reviewing/#a-large-diff-in-parts) of a review together with the code, in folder order.
 
-| Kind | Patterns |
-| --- | --- |
-| Folders | `test/`, `tests/`, `__tests__/`, `__mocks__/`, `testdata/`, `androidTest/` |
-| Scripts | `*.test.*` and `*.spec.*` for `js`, `jsx`, `mjs`, `cjs`, `ts`, `tsx`, `mts`, `cts` |
-| Go, Python, Ruby, Elixir, Dart, C++ | `*_test.go`, `*_test.py`, `*_test.rb`, `*_test.exs`, `*_test.dart`, `*_test.cc`, `*_test.cpp` |
-| Python | `test_*.py`, `conftest.py` |
-| Ruby | `*_spec.rb` |
-| Java, Kotlin, Scala, C#, Swift, PHP | `*Test` and `*Tests` with the extension of the language, such as `UserServiceTest.java` |
-| Kotlin, Scala, Groovy | `*Spec.kt`, `*Spec.scala`, `*Spec.groovy` |
-
-- The patterns match in any folder.
-- Not in the list: a `spec/` folder, because it often holds API specifications. Add it with `tests` when it holds your tests.
-
-`tests` marks more files as tests:
-
-```yaml
-tests:
-  - "e2e/**"
-  - "spec/**"
-```
-
-- It adds to the built-in patterns and never replaces them.
-- A pattern is read as in [Skipped files](#skipped-files), with the same limits.
-- A skipped file is not reviewed at all, so it is in no group, test or code.
+> **Upgrading from 0.11.0:** test files used to go into parts of their own, and a `tests` key marked more files as tests. Both are gone. A `.kerpeten.yml` that still has `tests` stops the review: `/tests: this key is no longer read; test files are reviewed in the same parts as the code, so remove the key`.
 
 ## Skills
 
@@ -374,11 +373,11 @@ All limits are optional:
 
 ```yaml
 limits:
-  max_tool_calls: 40                  # tool calls of each reviewer session, 1-1000; left out, there is no limit
-  max_duration_minutes: 60            # time for all reviewer sessions together, 1-360; 60 when left out
-  max_reviewer_parallel: 4            # reviewer sessions at the same time, 1-16; 1 runs them one after another
-  max_judge_tool_calls: 15            # tool calls per judge call, 1-1000; left out, there is no limit
-  max_judge_parallel: 4               # judge calls at the same time, 1-16; 1 runs them one after another
+  max_tool_calls: 40                  # tool calls of the reviewer for each part of the diff, 1-1000; left out, there is no limit
+  max_duration_minutes: 60            # time for the whole reviewer stage, 1-360; 60 when left out
+  max_reviewer_parallel: 1            # 1-16; 1 reviews all parts in one session, more gives each part its own session
+  max_judge_tool_calls: 15            # tool calls of the judge for each finding, 1-1000; left out, there is no limit
+  max_judge_parallel: 1               # 1-16; 1 labels all findings in one session, more gives each finding its own session
   max_judge_duration_minutes: 60      # time for the whole judge stage, 1-360; 60 when left out
   max_inline_comments: 10             # comments on lines per review, 0-100; 10 when left out
 ```
@@ -388,21 +387,29 @@ limits:
 - The judge has its own limits beside the reviewer's, so neither model can spend the other's share.
 - The judge's time starts when the judge stage starts. So the longest run is the reviewer's time plus the judge's.
 
+### One session or many
+
+By default one reviewer session reviews the whole change, and one judge session labels all its findings. A large diff is [split into parts](/docs/reviewing/#a-large-diff-in-parts), and the session gets them one after the other. This costs the least: the description of the change is sent once, and what the session has read of the repository helps it with the next part.
+
+- `max_reviewer_parallel: 1` is that one reviewer session. A higher number gives each part a session of its own, and at most that many run at the same time.
+- `max_judge_parallel: 1` is that one judge session. A higher number gives each finding a judge session of its own, and at most that many run at the same time.
+- Sessions of their own are faster on a large change and cost more: every session is sent the description of the change again and reads the files it needs by itself. They also put more load on the provider at once.
+- With one session the parts and the findings are worked through in order, so a large review takes longer. Raise `max_duration_minutes` and `max_judge_duration_minutes` when a large review ends as partial with `time_budget`.
+
+> **Upgrading from 0.11.0:** both keys were 4 when left out, and every part and every finding had a session of its own. Set both to 4 to keep that.
+
 ### Limits of a review in parts
 
-A diff that is [split into parts](/docs/reviewing/#a-large-diff-in-parts) runs one reviewer session per part:
-
-- `max_tool_calls` holds for each session on its own. A review of three parts can make three times as many tool calls.
-- `max_duration_minutes` holds for all sessions together. It counts from the start of the review. A session that would start after the time is up does not start, and its files are listed as not reviewed.
-- `max_reviewer_parallel` is the most sessions that run at the same time. The others wait for a free place. A lower number is slower but puts less load on the provider at once.
-- A diff that is one part runs one session, exactly as before parts existed.
+- `max_tool_calls` holds for each part on its own, in one session and in many. A review of three parts can make three times as many tool calls. `max_judge_tool_calls` holds for each finding in the same way.
+- `max_duration_minutes` holds for the whole reviewer stage. It counts from the start of the review. A part that would start after the time is up is not started, and its files are listed as not reviewed.
+- A diff that is one part is one message to one session.
 
 ### When a limit is reached
 
 | What happens | What Kerpeten does |
 | --- | --- |
 | A judge limit ends the judge stage | The review counts as partial. The findings left unjudged keep a `judge_error` |
-| The reviewer's time ends a session of a review in parts, or comes before a session started | The review counts as partial. The files of that part are [listed as not reviewed](/docs/reviewing/#files-that-were-not-reviewed). The findings of every session are kept |
+| The reviewer's time ends in a part of a review in parts, or before a part started | The review counts as partial. The files of that part and of the parts after it are [listed as not reviewed](/docs/reviewing/#files-that-were-not-reviewed). The findings written until then are kept |
 | A tool call is still running when a model's time is up | Kerpeten stops waiting for it and asks the model for its answer with what it has. The review counts as partial and keeps its findings |
 
 ### Line comments

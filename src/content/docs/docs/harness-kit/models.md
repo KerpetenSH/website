@@ -214,6 +214,16 @@ A session has three methods:
 
 `runTools` and `finalize` give an outcome and do not throw for a model failure: `ok: false` comes with a `kind` (`model_error`, `aborted`, and for the final answer also `invalid_output`) and the error text.
 
+A session can have three more methods. A run with [assignments or a context window](/docs/harness-kit/harnesses/#a-long-piece-of-work-in-one-session) needs all three, and `HarnessBase` refuses such a run before the first model call when one is missing:
+
+| Method | What it does |
+|---|---|
+| `send(message)` | Adds a user message to the end of the session. The next `runTools` sends it. |
+| `summarize(request, signal)` | Asks the model for a text that answers `request`, with everything the session holds and without a tool call. The session stays as it was: neither the request nor the answer is added to it. The outcome is `ok: true` with the `summary`, or `ok: false` with a `kind` and the `error`, each with the `usage` of the call. |
+| `restart(messages)` | Drops every message after the context and puts `messages` in their place, each as a user message. The instructions, the context and the tools stay. |
+
+A session that wraps another forwards the three, as it forwards `closingAnswer`, and adds the usage of a `summarize` call to what it records.
+
 `closingAnswer` is required:
 
 - A session that never offers a closing answer returns `undefined`.
@@ -229,6 +239,22 @@ A session has three methods:
 | `cacheMarker(settings)` | The provider options that mark a message for the prompt cache. | `undefined`: no marks |
 | `sessionIdentity(sessionId, settings?)` | What every request of one session carries: `headers` and `providerOptions`. `sessionId` stays the same for all requests of the session; `AiSdkAdapter` always passes the `settings`. | `undefined`: nothing |
 | `formatOnEveryCall(settings)` | Whether every tool step sends the final answer's format. Only for an API that keys its cache on the output format and lets the model call tools while a format is set, as the OpenAI Responses API does. | `false` |
+
+`contextWindow(settings, signal)` is a fourth method. It asks the provider's API for the size of the model's context window in tokens, for the `contextWindow` of a [run that compacts its session](/docs/harness-kit/harnesses/#compaction):
+
+```ts
+import { AiSdkAdapter } from "@kerpetensh/harness-kit/ai-sdk";
+
+const contextWindow = await AiSdkAdapter.ADAPTERS.anthropic.contextWindow(settings, AbortSignal.timeout(30_000));
+```
+
+| Adapter | What it gives |
+|---|---|
+| `anthropic` | `max_input_tokens` of the model, from Anthropic's Models API |
+| `openrouter` | `context_length` of the model, from OpenRouter's model list |
+| `openai`, `chatgpt` | `undefined`, without a request: these APIs do not say the size |
+
+A model the answer does not hold gives `undefined` too. A request that fails throws. The default of the method gives `undefined`.
 
 The smallest adapter is the scripted one on the [Testing](/docs/harness-kit/testing/#a-scripted-model) page.
 

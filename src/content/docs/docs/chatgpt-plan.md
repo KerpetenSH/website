@@ -21,7 +21,7 @@ models:
     model: <model-id>
 ```
 
-A `chatgpt` model takes a `model` and an optional `effort` (`low`, `medium`, `high`, `xhigh` or `max`). It takes no `api_key_env`, `base_url` or `max_output_tokens`.
+A `chatgpt` model takes a `model`, an optional `effort` (`low`, `medium`, `high`, `xhigh` or `max`) and an optional [`context_window`](/docs/configuration/#the-context-window). It takes no `api_key_env`, `base_url` or `max_output_tokens`.
 
 ## Commands
 
