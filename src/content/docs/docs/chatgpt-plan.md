@@ -3,13 +3,11 @@ title: ChatGPT plan
 description: "How to review with your ChatGPT plan in place of an API key: the sign-in, the commands and what stops a review."
 ---
 
-A model with `provider: chatgpt` uses your ChatGPT plan in place of an API key. Sign in once:
+Use your ChatGPT subscription in place of an API key by signing in once and setting `provider: chatgpt`:
 
 ```sh
 kerpeten auth login
 ```
-
-Then name the models in `.kerpeten.yml`:
 
 ```yaml
 models:
@@ -21,59 +19,25 @@ models:
     model: <model-id>
 ```
 
-A `chatgpt` model takes a `model` and an optional `effort` (`low`, `medium`, `high`, `xhigh` or `max`). It takes no `api_key_env`, `base_url` or `max_output_tokens`.
+Supports `model` and optional `effort` (`low`, `medium`, `high`, `xhigh`, `max`). Does not accept `api_key_env`, `base_url`, or `max_output_tokens`.
 
 ## Commands
 
-| Command | What it does |
+| Command | Behavior |
 | --- | --- |
-| `kerpeten auth login` | Prints a sign-in address for your browser, waits for the browser to come back to `127.0.0.1` and saves the sign-in |
-| `kerpeten auth status [--models]` | Shows the sign-in; `--models` lists the model ids of your plan |
-| `kerpeten auth logout` | Revokes the sign-in at OpenAI and removes the tokens from this machine. When OpenAI does not confirm the revoke, it keeps the tokens and fails, so that you can run it again |
+| `kerpeten auth login` | Opens browser OAuth flow via `127.0.0.1` callback and saves tokens. |
+| `kerpeten auth status [--models]` | Prints sign-in details (`--models` fetches model IDs in your plan). |
+| `kerpeten auth logout` | Revokes sign-in at OpenAI and deletes local tokens (fails safely if revoke isn't confirmed). |
 
-### auth status
-
-`kerpeten auth status --models` prints the file of the sign-in, the sign-in, and one line for each model of your plan:
-
-```text
-file: /home/you/.config/kerpeten/auth.json
-ChatGPT: signed in as you@example.com
-plan usage: allowed
-access token: valid until 2026-11-29T18:00:00.000Z
-scopes: <scopes>
-model: <model-id> (<model name>)
-```
-
-Without `--models` it prints the same without the `model:` lines and asks OpenAI nothing.
-
-| Exit code | When |
-| --- | --- |
-| `0` | It printed the sign-in, and with `--models` the models. Without `--models` also when there is no sign-in |
-| `1` | With `--models` and no sign-in: it prints ``ChatGPT: not signed in; run `kerpeten auth login` ``. Also when the sign-in file or the models cannot be read; stderr says why |
-| `2` | The config directory cannot be used, such as one inside a git repository, or `--models` with `login` or `logout` |
-
-## Where the sign-in is saved
-
-In `$XDG_CONFIG_HOME/kerpeten/auth.json`, or `~/.config/kerpeten/auth.json` when `XDG_CONFIG_HOME` is not set.
-
-- The directory and the file are readable by you only. The review refuses a file that others can read.
-- Kerpeten refuses a config directory inside a git repository, because a repository's `.env` can set `XDG_CONFIG_HOME`.
-- The access token is refreshed when it is close to expiry.
-- Kerpeten signs in under its own name, Kerpeten.
+Tokens live in `$XDG_CONFIG_HOME/kerpeten/auth.json` (or `~/.config/kerpeten/auth.json`) with user-only permissions; config directories inside a git repository are rejected.
 
 ## What stops a review
 
-The review stops with an error, prints no findings and writes no comment when:
+A review aborts without printing findings or posting comments (with no fallback provider) if:
+- There is no sign-in or refresh fails (re-run `kerpeten auth login`).
+- Your ChatGPT plan usage limit rejects a request (even mid-review; check [ChatGPT settings → Usage](https://chatgpt.com/settings/usage)).
 
-- there is no sign-in,
-- the sign-in cannot be refreshed. Run `kerpeten auth login`,
-- ChatGPT plan usage refuses a request, also in the middle of an answer. A usage limit points to [ChatGPT settings → Usage](https://chatgpt.com/settings/usage).
+## Request behavior
 
-There is no fallback to another provider.
-
-## How the requests are sent
-
-- They go to the OpenAI Responses API with the token of your ChatGPT sign-in, so they count against your ChatGPT plan.
-- Every request is streamed and sent with `store: false`.
-- Plan usage does not accept an output token limit, so `max_output_tokens` does not apply to these models.
-- Each session sends its own cache key and session headers on every request, so its requests can read the prompt cache it wrote. Models record findings and verdicts through notebook tools with no separate final request, keeping the prompt prefix cacheable; see [The prompt cache](/docs/configuration/#the-prompt-cache).
+- Calls stream to the OpenAI Responses API with `store: false` and no `max_output_tokens`.
+- Sends per-session prompt cache keys and session headers, keeping prefixes cacheable ([Prompt cache](/docs/configuration/#the-prompt-cache)).

@@ -3,9 +3,7 @@ title: Workflows, commands and the CLI
 description: "Type-safe flow-step chains, nested workflows, CLI commands, strict argument parsing, exit codes and error handling."
 ---
 
-A `@Workflow` executes a sequence of `@FlowStep` classes over a plain-object state, checking at compile time that every step receives the fields it reads. Add a `command` field to `@Workflow` and register it on a `@CLI` to expose it as a subcommand with strict flag parsing and explicit exit codes.
-
-This guide turns the file summarizer from the [Quickstart](/docs/harness-kit/first-program/) into:
+A `@Workflow` chains `@FlowStep` classes over a plain-object state and checks field availability at compile time. Add `command` to `@Workflow` and list it on `@CLI` to expose it as a strict CLI subcommand:
 
 ```sh
 notes summarize --file notes.txt --model <model-id>
@@ -13,16 +11,7 @@ notes summarize --file notes.txt --model <model-id>
 
 ## 1. Flow steps (`@FlowStep`, `FlowStepBase`)
 
-Each step reads the accumulated state and returns a plain object of new fields to merge into it. Use `After<typeof PreviousStep>` as the parameter type of the next step so TypeScript threads fields along the chain automatically.
-
-```ts title="summarize-types.ts"
-export interface SummarizeInput {
-  readonly path: string;
-  readonly model: string;
-}
-
-export type Env = Readonly<Record<string, string | undefined>>;
-```
+Each step reads the accumulated state and returns new fields to merge in. Thread types forward with `After<typeof PreviousStep>`.
 
 ```ts title="ModelStep.ts"
 import { Inject } from "@asenajs/ioc";
@@ -30,7 +19,7 @@ import { ExitCode, FlowStep, FlowStepBase, type HarnessLogger, type LlmAdapter }
 import { AiSdkAdapter } from "@kerpetensh/harness-kit/ai-sdk";
 import type { Env, SummarizeInput } from "./summarize-types";
 
-@FlowStep({ name: "model", description: "Builds the model adapter from the model id and the API key." })
+@FlowStep({ name: "model", description: "Builds the model adapter and logger." })
 export class ModelStep extends FlowStepBase {
   @Inject("notes:env")
   private readonly env!: Env;
@@ -44,7 +33,7 @@ export class ModelStep extends FlowStepBase {
 
     const llm: LlmAdapter = AiSdkAdapter.fromSettings({ provider: "openrouter", model: state.model, apiKey, zdr: false });
     const quiet = () => {};
-    const log: HarnessLogger = { debug: quiet, info: quiet, warn: (message) => this.command.report(message) };
+    const log: HarnessLogger = { debug: quiet, info: quiet, warn: (msg) => this.command.report(msg) };
 
     return { llm, log };
   }
@@ -52,11 +41,6 @@ export class ModelStep extends FlowStepBase {
 ```
 
 ```ts title="SummarizeStep.ts"
-import { Inject } from "@asenajs/ioc";
-import { type After, FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
-import type { ModelStep } from "./ModelStep";
-import { SummaryHarness } from "./SummaryHarness";
-
 @FlowStep({ name: "summarize", description: "Has the model read the file and summarize it." })
 export class SummarizeStep extends FlowStepBase {
   @Inject(SummaryHarness)
@@ -64,7 +48,6 @@ export class SummarizeStep extends FlowStepBase {
 
   public async execute(state: After<typeof ModelStep>) {
     const deadline = Date.now() + 60_000;
-
     const run = await this.harness.run(state.path, {
       llm: state.llm,
       limits: { maxToolCalls: 10, stepDeadline: deadline, finalizeDeadline: deadline + 30_000 },
@@ -80,10 +63,6 @@ export class SummarizeStep extends FlowStepBase {
 ```
 
 ```ts title="PrintStep.ts"
-import { Inject } from "@asenajs/ioc";
-import { type After, FlowStep, FlowStepBase, type KitInstances, KitNames } from "@kerpetensh/harness-kit";
-import type { SummarizeStep } from "./SummarizeStep";
-
 @FlowStep({ name: "print", description: "Prints the summary." })
 export class PrintStep extends FlowStepBase {
   @Inject(KitNames.IO)
@@ -97,23 +76,16 @@ export class PrintStep extends FlowStepBase {
 }
 ```
 
-Key rules for flow steps:
-
-- **Omit the return type on `execute`.** Let TypeScript infer the returned object shape so `After<typeof Step>` works. (Use `import type` when importing the previous step solely for `After<typeof ...>`.)
-- **Return `{}` when adding no fields.**
-- **No field collisions.** Adding a key that already exists in `state` is rejected at compile time.
-- **Early exit:** `return this.end(result)` short-circuits remaining steps and `finish()`, returning `result` (whose type must match the workflow's `Result`).
-- **Context accessors:** `this.run` gives the active `Run`, and `this.command` gives the running `CommandCall` (throws if used outside a CLI command).
+- **Omit the return type on `execute`:** TypeScript must infer the returned object shape for `After<typeof Step>` (use `import type` for the previous step). Return `{}` when adding nothing.
+- **No field collisions:** Returning a key already in `state` is rejected at compile time.
+- **Early exit:** `return this.end(result)` skips remaining steps and `finish()`, returning `result` immediately.
+- **Accessors:** `this.run` gives the active `Run`; `this.command` gives the `CommandCall` (throws outside a CLI command).
 
 ## 2. Workflows (`@Workflow`, `WorkflowBase`)
 
-```ts title="SummarizeCommand.ts"
-import { type After, type CommandArgs, ExitCode, UsageError, Workflow, WorkflowBase } from "@kerpetensh/harness-kit";
-import { ModelStep } from "./ModelStep";
-import { PrintStep } from "./PrintStep";
-import type { SummarizeInput } from "./summarize-types";
-import { SummarizeStep } from "./SummarizeStep";
+`@Workflow` checks the `steps` tuple at compile time (keep `steps` inline or `as const`). Adding `command` exposes it as a CLI subcommand returning an exit code (`number`).
 
+```ts title="SummarizeCommand.ts"
 @Workflow({
   name: "summarize",
   description: "Summarize a text file in one sentence.",
@@ -145,71 +117,45 @@ export class SummarizeCommand extends WorkflowBase<SummarizeInput, After<typeof 
 }
 ```
 
-### Compile-time chain validation
+- **Plain objects only:** Inputs, step return values, and nested workflow results must be plain objects (`{}` or `Object.create(null)`). Non-plain inputs throw before `rescue()`.
+- **Nested workflows:** A `WorkflowBase` implements `execute(input)` and can be listed directly in another workflow's `steps`, keeping inner state private and joining the open `Run`.
 
-`@Workflow` checks the `steps` tuple at compile time via `Chain`. Keep `steps` inline in the decorator (or declare it elsewhere with `as const`) so TypeScript preserves tuple order.
+<details>
+<summary>Compile-time Chain markers, execution lifecycle, and WorkflowBase hooks</summary>
 
 | Marker type | Meaning |
 | --- | --- |
-| `FlowStepNeedsMore<Step, Keys>` | A step requires fields that neither the workflow `Input` nor earlier steps provide. |
-| `FlowStepAddsTwice<Step, Keys>` | A step returns a field key already present in the state. |
-| `FlowStepEndsWithOtherResult<Step, Got, Expected>` | `this.end(...)` returned a type incompatible with the workflow's `Result`. |
-| `NoStepAdds<MissingKeys>` | The declared final `State` on `WorkflowBase` requires keys that no step produced. |
-| `StepsNeedTupleType` | `steps` widened to `PartClass[]` instead of a fixed tuple (`as const`). |
+| `FlowStepNeedsMore<Step, Keys>` | A step requires fields missing from `Input` and earlier steps. |
+| `FlowStepAddsTwice<Step, Keys>` | A step adds a key already present in `state`. |
+| `FlowStepEndsWithOtherResult<Step, Got, Expected>` | `this.end(...)` does not match the workflow's `Result`. |
+| `NoStepAdds<MissingKeys>` | Declared `State` on `WorkflowBase` requires keys no step produced. |
+| `StepsNeedTupleType` | `steps` widened to `PartClass[]` instead of a tuple (`as const`). |
 
-### Plain-object state & nesting workflows
-
-- **Plain objects only:** Workflow inputs, step return values, and nested workflow results must be plain objects (`{}` or `Object.create(null)`). Passing or returning a class instance or array throws at runtime (a non-plain input throws before `rescue`).
-- **Workflows as steps:** A `WorkflowBase` implements `execute(input)`, so you can list another workflow directly inside `steps`. Its inner state remains private, the outer workflow merges its plain-object result into the outer state, and the inner workflow joins the open `Run`.
-
-### Execution lifecycle and hooks
-
-When `workflow.run(input)` executes:
-
-1. Opens a new `Run` (or joins the active `Run`). If opening, resolves `grant(input)` (using `group(input)`).
-2. Verifies the grant against every harness the workflow reaches (`PermissionGroupError` on missing required permissions).
+When `workflow.run(input)` runs:
+1. Opens a new `Run` (resolving `grant(input)` via `group(input)`) or joins the active `Run`.
+2. Checks `grant` against reached harnesses (`PermissionGroupError` if missing).
 3. Calls `admit(input, grant, gaps)`.
-4. Joins `input` keys into the run's values (`@RunValue`).
-5. Builds any reached run components declaring `@OnFlowStart` and runs their `"run"` and `"workflow"` hooks.
-6. For each step: prepares `@Use` dependencies (`run.prepare(step)`), runs `execute(state)`, and merges returned keys (or exits on `this.end`).
+4. Joins `input` keys into `@RunValue` values.
+5. Builds reached `@OnFlowStart` run components and runs `"run"` / `"workflow"` hooks.
+6. Calls `run.prepare(step)`, `step.execute(state)`, and merges returned fields until completion or `this.end`.
 7. Calls `finish(finalState)`.
 
-Any error in steps 1–7 is passed to `rescue(error, partialState)` (which rethrows by default).
+Any error in steps 1–7 goes to `rescue(error, partialState)` (which rethrows by default).
 
-| Hook on `WorkflowBase` | Purpose |
+| Hook | Purpose |
 | --- | --- |
-| `finish(state)` | Required. Builds the final `Result` from `State`. |
-| `commandInput(args)` | Required for CLI commands. Converts parsed `CommandArgs` into `Input`. |
-| `group(input)` | Returns the permission group name for a new run (`undefined` → `"all"`). |
-| `grant(input)` | Low-level override to supply a custom `PermissionGrant` directly. |
-| `admit(input, grant, gaps)` | Runs after grant validation; log or reject `OptionalGap`s here. |
-| `rescue(error, state)` | Converts an error thrown during the run into a `Result` (e.g. an exit code). |
+| `finish(state)` | **Required.** Builds `Result` from final `State`. |
+| `commandInput(args)` | **Required for CLI.** Maps `CommandArgs` to `Input`. |
+| `group(input)` | Selects permission group name (`undefined` → `"all"`). |
+| `grant(input)` | Low-level override to return a custom `PermissionGrant`. |
+| `admit(input, grant, gaps)` | Inspects `OptionalGap`s after grant validation. |
+| `rescue(error, state)` | Converts a thrown error into `Result` (e.g. an exit code). |
 
-## 3. Commands and strict flag parsing
+</details>
 
-Add `command` to `@Workflow` to turn a workflow into a CLI command (`Result` must be `number`):
+## 3. Commands and the CLI (`@CLI`, `CliBase`, `ExitCode`)
 
-```ts
-export interface CommandSpec {
-  readonly name: string;
-  readonly usage: string;
-  readonly options: CommandOptions; // Record<string, { type: "string" | "boolean" }>
-  readonly oneOf?: OneOfSpec;       // { flags: readonly string[], fallback: string, label: string }
-  readonly actions?: readonly string[];
-}
-```
-
-Arguments are parsed with Node/Bun's `parseArgs` in `strict: true, allowPositionals: false` mode (after consuming one leading action word if `actions` is defined):
-
-| `CommandArgs` member | Behavior |
-| --- | --- |
-| `args.string(name)` | String flag value or `undefined`. |
-| `args.boolean(name)` | Boolean flag presence (`boolean`). |
-| `args.choice()` | Returns the selected `oneOf` flag or `fallback`; throws `UsageError` if more than one was passed. |
-| `args.action` | Leading action word when `actions` is set (`undefined` otherwise). |
-| `args.flags` | Raw `ParsedValues` record. |
-
-### Mutually exclusive flags (`oneOf`)
+Arguments parse via `parseArgs` with `strict: true, allowPositionals: false` (after consuming an optional leading `action` word). Use `oneOf` for mutually exclusive flags:
 
 ```ts
 command: {
@@ -220,35 +166,14 @@ command: {
 }
 ```
 
-`oneOf` flags do not need entries in `options` (declaring the same name in both throws at decoration time), and `cli.usage` formats them automatically:
-
-```text
-demo echo --text <text> [--loud | --quiet]
-
-echo volume: at most one of --loud, --quiet; --quiet when none is given
-```
-
-## 4. The CLI (`@CLI`, `CliBase`, `ExitCode`)
+Bind commands on `@CLI` and run via `cli.run(argv)`:
 
 ```ts title="NotesCli.ts"
-import { CLI, CliBase } from "@kerpetensh/harness-kit";
-import { SummarizeCommand } from "./SummarizeCommand";
-
 @CLI({ name: "notes", version: "0.1.0", commands: [SummarizeCommand] })
 export class NotesCli extends CliBase {}
 ```
 
 ```ts title="notes.ts"
-import { ExitCode, HarnessApplication } from "@kerpetensh/harness-kit";
-import { ModelStep } from "./ModelStep";
-import { NotesCli } from "./NotesCli";
-import { PrintStep } from "./PrintStep";
-import { ReadLinesTool } from "./ReadLinesTool";
-import { SummarizeCommand } from "./SummarizeCommand";
-import { SummarizeStep } from "./SummarizeStep";
-import { SummaryHarness } from "./SummaryHarness";
-import { TextFile } from "./TextFile";
-
 async function main(argv: readonly string[]): Promise<number> {
   const app = await HarnessApplication.create({
     components: [NotesCli, SummarizeCommand, ModelStep, SummarizeStep, PrintStep, SummaryHarness, ReadLinesTool, TextFile],
@@ -264,9 +189,7 @@ async function main(argv: readonly string[]): Promise<number> {
   }
 
   try {
-    const cli = await app.resolve(NotesCli);
-
-    return await cli.run(argv);
+    return await (await app.resolve(NotesCli)).run(argv);
   } finally {
     await app.stop();
   }
@@ -275,24 +198,34 @@ async function main(argv: readonly string[]): Promise<number> {
 process.exit(await main(process.argv.slice(2)));
 ```
 
-### `CommandCall` (`this.command`)
-
-| Member | Behavior |
-| --- | --- |
-| `this.command.program` | CLI program name (`@CLI.name`). |
-| `this.command.name` | Current command name (`command.name`). |
-| `this.command.report(msg)` | Writes `<program> <command>: <msg>` to `io.err`. |
-| `this.command.fail(code, msg)` | Calls `report(msg)` and returns `code`. |
-
 ### Exit codes (`ExitCode`)
 
-`ExitCode.OK` is `0`, `ExitCode.FAILED` is `1`, and `ExitCode.USAGE` is `2`.
+`ExitCode.OK` (`0`), `ExitCode.FAILED` (`1`), `ExitCode.USAGE` (`2`):
 
 | Case | Exit code | Output |
 | --- | --- | --- |
 | `--help`, `-h`, `help`, `--version`, `-v` | `0` | Usage or version on `io.out` |
 | Empty `argv` | `2` | Usage on `io.out` |
-| Unknown command, invalid flags, or `UsageError` in `commandInput` | `2` | Error message + usage on `io.err` |
-| Normal command completion / `this.end` / `rescue` | Command decides | From `finish`, `this.end`, or `rescue` |
+| Unknown command, invalid flags, or `UsageError` | `2` | Error + usage on `io.err` |
+| Normal completion / `this.end` / `rescue` | Command decides | From `finish`, `this.end`, or `rescue` |
 
-Uncaught errors that are not handled by `rescue` propagate out of `cli.run(argv)` rather than being silently turned into an exit code. Handle expected user errors in steps with `return this.end(this.command.fail(ExitCode.USAGE, "..."))`, and unexpected runtime failures in `WorkflowBase.rescue()`.
+Uncaught errors not handled by `rescue` propagate out of `cli.run(argv)`.
+
+<details>
+<summary>CommandSpec, CommandArgs, and CommandCall reference</summary>
+
+```ts
+export interface CommandSpec {
+  readonly name: string;
+  readonly usage: string;
+  readonly options: CommandOptions; // Record<string, { type: "string" | "boolean" }>
+  readonly oneOf?: OneOfSpec;       // { flags: readonly string[], fallback: string, label: string }
+  readonly actions?: readonly string[];
+}
+```
+
+- `oneOf` flags do not need entries in `options` (duplicating them throws at decoration time).
+- `CommandArgs`: `args.string(name)`, `args.boolean(name)`, `args.choice()` (returns selected `oneOf` flag or `fallback`, throws `UsageError` on >1), `args.action`, `args.flags`.
+- `this.command` (`CommandCall`): `program`, `name`, `report(msg)` (writes `<program> <command>: <msg>` to `io.err`), and `fail(code, msg)` (calls `report` and returns `code`).
+
+</details>

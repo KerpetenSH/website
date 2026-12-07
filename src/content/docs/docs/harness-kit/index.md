@@ -3,9 +3,9 @@ title: harness-kit
 description: "A TypeScript IoC framework for Bun to build permission-gated, budgeted LLM harnesses, workflows and CLIs."
 ---
 
-`@kerpetensh/harness-kit` is the TypeScript framework that powers [Kerpeten](https://github.com/KerpetenSH/kerpeten). It gives LLM applications an explicit, container-verified architecture built on [`@asenajs/ioc`](https://github.com/AsenaJs/ioc) and [Zod](https://zod.dev) for [Bun](https://bun.sh).
+`@kerpetensh/harness-kit` is the TypeScript framework behind [Kerpeten](https://github.com/KerpetenSH/kerpeten), built on [`@asenajs/ioc`](https://github.com/AsenaJs/ioc) and [Zod](https://zod.dev) for [Bun](https://bun.sh).
 
-Instead of wiring model calls, tool handlers, permissions, budgets, and retries ad hoc, you declare each concern as a typed class and let the container verify the wiring before any model runs:
+You declare capabilities, tools, harnesses, and workflows as typed classes, and the container validates wiring and permissions before any model runs:
 
 ```ts title="SummaryHarness.ts"
 import { Harness, HarnessBase } from "@kerpetensh/harness-kit";
@@ -28,72 +28,70 @@ export class SummaryHarness extends HarnessBase<string, Summary> {
 }
 ```
 
-## Why use harness-kit
+## Why harness-kit
 
-- **Explicit capability & permission boundaries.** Model tools never touch the filesystem, network, or subprocesses directly. They request a `@Capability` with `@Use`, and a `Run` only hands it over if its `PermissionGrant` allows that permission. Startup fails loud with `WiringError` if a harness forgets a permission or lists an unused one.
-- **Compile-time checked workflows.** `@Workflow` type-checks the step chain at compile time: every `@FlowStep` is guaranteed to receive the state fields added by earlier steps and cannot silently overwrite an existing field.
-- **Budgeted, observable tool loops.** Every harness run enforces tool-call limits, step deadlines, and finalize deadlines, emits structured logs, tracks token and prompt-cache usage, and returns an explicit complete, partial, or failed result.
-- **Long-running sessions & bounded concurrency.** Collect findings incrementally with `Notebook` (`runWithNotes`), drive multi-step work in one prompt-cached session with sequential `Assignment`s and automatic context-window compaction, or fan out jobs with `HarnessPool`.
-- **Zero-mock deterministic testing.** Swap capabilities per container or per `Run`, capture CLI output through `Io`, and drive harnesses with a minimal `LlmAdapter` interface or `MockLanguageModelV4` — no network required.
+- **Explicit permission boundaries:** Tools request `@Capability` classes via `@Use`; a `Run` only provides them if its `PermissionGrant` allows them. Startup throws `WiringError` on missing or unused permissions.
+- **Compile-time typed workflows:** `@Workflow` checks the step chain at compile time so every `@FlowStep` receives required fields and cannot overwrite an existing key.
+- **Budgeted tool loops:** Every harness enforces `maxToolCalls`, `stepDeadline`, and `finalizeDeadline`, emits structured logs, tracks token/cache usage, and returns a complete, partial, or failed result.
+- **Incremental & long sessions:** Collect findings via `Notebook`, run sequential `Assignment`s in one prompt-cached session with auto-compaction, or fan out jobs with `HarnessPool`.
+- **Zero-mock testing:** Swap capabilities per container or `Run`, capture CLI `Io`, and run harnesses with a minimal `LlmAdapter` or `MockLanguageModelV4`.
+
+:::note
+`@kerpetensh/harness-kit` is at `0.7.0` on [npm](https://www.npmjs.com/package/@kerpetensh/harness-kit) ([GitHub](https://github.com/KerpetenSH/harness-kit)). Features on `master` after `0.7.0` (`assignments` and automatic compaction) are noted where they appear.
+:::
 
 ## Architecture at a glance
 
 ```text
-  CLI (@CLI)
-    └─▶ Workflow (@Workflow) ──── opens/joins Run (grant + values + run components)
-          └─▶ FlowStep (@FlowStep)
-                ├─▶ Harness (@Harness)
-                │     ├─ Context (@Context) ── dataBlock with per-run nonce
-                │     ├─ Notebook / Assignments / Compaction
-                │     └─ LlmAdapter (@kerpetensh/harness-kit/ai-sdk or custom)
-                │           └─▶ Tool (@Tool) ──@Use (permission-gated)──▶ Capability (@Capability)
-                └─▶ HarnessPool ── bounded parallel runs with shared deadline
+CLI (@CLI)
+  └─▶ Workflow (@Workflow) ──── opens/joins Run (grant + values + run components)
+        └─▶ FlowStep (@FlowStep)
+              ├─▶ Harness (@Harness)
+              │     ├─ Context (@Context) ── nonce-fenced dataBlock
+              │     ├─ Notebook / Assignments / Compaction
+              │     └─ LlmAdapter (@kerpetensh/harness-kit/ai-sdk or custom)
+              │           └─▶ Tool (@Tool) ──@Use (permission-gated)──▶ Capability (@Capability)
+              └─▶ HarnessPool ── bounded parallel runs with shared deadline
 ```
 
-## Building blocks
+## Building blocks & guide map
 
-Each piece of a program is either a container-managed component (marked with a decorator) or a value object you construct per run or per job list.
+Start with the [Quickstart](/docs/harness-kit/first-program/), or jump straight to a layer:
 
-| Block | Decorator / Class | Role |
-| --- | --- | --- |
-| Capability | `@Capability`, `CapabilityBase`, `ProcessCapability` | Reaches outside the program (files, HTTP, git, subprocesses). Can declare a `permission` and `scope: "run"`. |
-| Service | `@Service` (from `@asenajs/ioc`) | Stateless domain logic with no outside reach; one singleton for the program. |
-| Run service | `@RunService` | Per-run state or helper initialized lazily on first `@Use` within a run. |
-| Tool | `@Tool`, `ToolError`, `Toolbox` | Action a model can call, validated by a Zod input schema. |
-| Harness | `@Harness`, `HarnessBase` | Runs a model + tool loop on a request, returning a structured output or `Notebook` entries. |
-| Context | `@Context`, `ContextBase` | Shapes prompt text and wraps untrusted external input in nonce-fenced `dataBlock` sections. |
-| Flow step | `@FlowStep`, `FlowStepBase` | One typed step in a workflow; reads accumulated state and returns added fields. |
-| Workflow | `@Workflow`, `WorkflowBase` | Compile-time-checked chain of steps (or nested workflows) that opens or joins a `Run`. |
-| CLI | `@CLI`, `CliBase`, `CommandArgs`, `ExitCode` | Exposes workflows with a `command` spec as strict CLI subcommands. |
-| Notebook | `Notebook` | Structured in-loop note collection (`write_note`, `list_notes`, `remove_note`) with optional capacity. |
-| Pool | `HarnessPool`, `UsageTally` | Runs a harness over a job list with bounded concurrency, one deadline, and aggregated usage. |
-| Skills | `SkillLibrary`, `SkillSource` | Loads, catalogs, and integrity-checks `SKILL.md` bundles in the Agent Skills format. |
-
-## Documentation map
-
-| Page | Covers |
-| --- | --- |
-| [Quickstart: a first program](/docs/harness-kit/first-program/) | Build a working file-summarizer end-to-end, from capability to `HarnessApplication`. |
-| [Components and wiring](/docs/harness-kit/components/) | Component kinds, scopes, `@Inject` / `@Use` / `@RunValue`, startup `WiringError` checks, and reserved members. |
-| [Runs and permissions](/docs/harness-kit/runs/) | `Run` lifecycle, `@OnFlowStart` hooks, `PermissionGroupSet`, optional uses, and failure propagation. |
-| [Workflows, commands and the CLI](/docs/harness-kit/workflows/) | Compile-time `Chain` checks, nested workflows, `CommandSpec`, `oneOf` flags, and exit codes. |
-| [Tools, harnesses and contexts](/docs/harness-kit/harnesses/) | Tool error semantics, `harness.run()`, budgets & deadlines, `HarnessRun`, logging, and `@Context`. |
-| [Notebooks, assignments and compaction](/docs/harness-kit/sessions/) | `Notebook` + `runWithNotes()`, sequential `Assignment`s, `ContextGauge`, and `SessionCompactor`. |
-| [Parallel pools](/docs/harness-kit/pools/) | `HarnessPool`, order-preserving results, `UsageTally`, and circuit-breaking `stop` probes. |
-| [Skills](/docs/harness-kit/skills/) | Custom `SkillSource`s, `SkillLibrary` catalog & limits, and integrity checks. |
-| [Models and providers](/docs/harness-kit/models/) | `@kerpetensh/harness-kit/ai-sdk`, Anthropic, OpenAI/local, OpenRouter, `ChatGptAdapter`, and custom adapters. |
-| [Subprocesses](/docs/harness-kit/processes/) | `ProcessCapability`, `collect`, `stream`, stdin piping, `MAX_RUN_MS`, and `ProcessTimeoutError`. |
-| [Testing](/docs/harness-kit/testing/) | Testing CLIs, workflows, harnesses, notebooks, tools, and AI SDK mocks without network calls. |
+| Block | Decorators / Classes | Role | Guide |
+| --- | --- | --- | --- |
+| Capability | `@Capability`, `CapabilityBase` | Reaches outside (files, HTTP, git); optional `permission` & `"run"` scope | [Components](/docs/harness-kit/components/) |
+| Subprocess | `ProcessCapability` | Runs external commands without a shell, with timeouts & stdin piping | [Subprocesses](/docs/harness-kit/processes/) |
+| Service | `@Service`, `@RunService` | Stateless singleton (`@asenajs/ioc`) or lazy per-run state | [Components](/docs/harness-kit/components/) |
+| Tool | `@Tool`, `ToolError`, `Toolbox` | Model-callable action validated with Zod | [Harnesses](/docs/harness-kit/harnesses/) |
+| Harness | `@Harness`, `HarnessBase` | Budgeted model + tool loop returning structured output or notes | [Harnesses](/docs/harness-kit/harnesses/) |
+| Context | `@Context`, `ContextBase` | Prompt builder with per-run nonce-fenced `dataBlock` sections | [Harnesses](/docs/harness-kit/harnesses/) |
+| Sessions | `Notebook`, `Assignment`, `SessionCompactor` | Incremental notes, prompt-cached assignments, and compaction | [Sessions](/docs/harness-kit/sessions/) |
+| Runs | `Run`, `@RunValue`, `PermissionGroupSet` | Execution scope, `@OnFlowStart` hooks, and permission grants | [Runs & permissions](/docs/harness-kit/runs/) |
+| Workflow & CLI | `@Workflow`, `@FlowStep`, `@CLI` | Type-checked step chains and strict CLI subcommands | [Workflows & CLI](/docs/harness-kit/workflows/) |
+| Pool | `HarnessPool`, `UsageTally` | Bounded concurrent runs with shared deadline & circuit breaker | [Parallel pools](/docs/harness-kit/pools/) |
+| Skills | `SkillLibrary`, `SkillSource` | Read-only `SKILL.md` discovery, catalog limits, and tamper checks | [Skills](/docs/harness-kit/skills/) |
+| Models | `AiSdkAdapter`, `ChatGptAdapter` | AI SDK providers, ChatGPT OAuth plans, or custom `LlmAdapter` | [Models](/docs/harness-kit/models/) |
+| Testing | `Run({ test: true })`, `Io` | Deterministic CLI, workflow, tool, and model tests | [Testing](/docs/harness-kit/testing/) |
 
 ## Install and peer dependencies
+
+Requires **Bun 1.4.0 or newer** (uses `Bun.spawn`, `Bun.YAML`, and `Bun.CryptoHasher`; Node.js is not targeted).
 
 ```sh
 bun add @kerpetensh/harness-kit @asenajs/ioc zod
 ```
 
-`harness-kit` requires **Bun 1.4.0 or newer** (it uses `Bun.spawn`, `Bun.YAML`, and `Bun.CryptoHasher`, and does not target Node.js).
+If you use the built-in AI SDK adapters (`@kerpetensh/harness-kit/ai-sdk`), install the four AI SDK peer packages too:
 
-The package declares no bundled `dependencies`. Everything it imports is a peer dependency so your application and the kit always share one instance of the IoC container and Zod:
+```sh
+bun add ai @ai-sdk/anthropic @ai-sdk/openai @openrouter/ai-sdk-provider
+```
+
+<details>
+<summary>Peer dependency versions</summary>
+
+The kit declares no bundled `dependencies` so your app and the kit always share one container and Zod instance:
 
 | Package | Peer version | Needed for |
 | --- | --- | --- |
@@ -104,36 +102,21 @@ The package declares no bundled `dependencies`. Everything it imports is a peer 
 | `@ai-sdk/openai` | `^4.0.122` | `@kerpetensh/harness-kit/ai-sdk` only |
 | `@openrouter/ai-sdk-provider` | `^3.1.0` | `@kerpetensh/harness-kit/ai-sdk` only |
 
-If you use the built-in model adapters, install all four AI SDK packages (the `./ai-sdk` subpath imports all four):
+</details>
 
-```sh
-bun add ai @ai-sdk/anthropic @ai-sdk/openai @openrouter/ai-sdk-provider
-```
+### Two entry points
 
-> **Status:** `@kerpetensh/harness-kit` is at `0.7.0` on [npm](https://www.npmjs.com/package/@kerpetensh/harness-kit) ([source on GitHub](https://github.com/KerpetenSH/harness-kit)). The API may still evolve before `1.0`. Features added on `master` after `0.7.0` (multi-assignment sessions and automatic context-window compaction) are noted where they appear.
-
-## Two entry points
-
-The package intentionally splits model SDK imports into a separate subpath:
-
-| Entry point | Exports |
-| --- | --- |
-| `@kerpetensh/harness-kit` | Decorators, base classes, `HarnessApplication`, `Run`, permissions, `Workflow`, `CLI`, `Notebook`, `HarnessPool`, `SkillLibrary`, and the `LlmAdapter` / `LlmSession` interfaces. Imports no AI SDK package. |
-| `@kerpetensh/harness-kit/ai-sdk` | `AiSdkAdapter`, `AnthropicAdapter`, `OpenAiAdapter`, `OpenRouterAdapter`, `ChatGptAdapter`, `ChatGptError`, `ProviderAdapter`, `SessionTranscript`, `isContextOverflow`, and `sdkRoundTrip`. |
-
-IoC primitives that are not kit-specific (`Inject`, `Service`, `OnStart`) come directly from `@asenajs/ioc`:
+Model SDK imports are isolated in a separate subpath. If you write a [custom `LlmAdapter`](/docs/harness-kit/models/#writing-a-custom-adapter), omit `./ai-sdk` and the four AI SDK packages completely.
 
 ```ts
 import { Inject, OnStart, Service } from "@asenajs/ioc";
 import { Capability, CapabilityBase, Tool, Use } from "@kerpetensh/harness-kit";
-import { AiSdkAdapter } from "@kerpetensh/harness-kit/ai-sdk";
+import { AiSdkAdapter } from "@kerpetensh/harness-kit/ai-sdk"; // optional subpath
 ```
-
-If you use a custom `LlmAdapter`, you can omit `@kerpetensh/harness-kit/ai-sdk` and the four AI SDK peer packages completely. See [Models and providers](/docs/harness-kit/models/#writing-a-custom-adapter).
 
 ## TypeScript and Bun settings
 
-Your `tsconfig.json` requires legacy experimental decorators (`"experimentalDecorators": true`) and `@types/bun` (`"types": ["bun"]`). `emitDecoratorMetadata` is **not** required.
+Enable legacy decorators (`experimentalDecorators: true`) and `@types/bun`. `emitDecoratorMetadata` is **not** needed.
 
 ```json title="tsconfig.json"
 {
@@ -150,8 +133,10 @@ Your `tsconfig.json` requires legacy experimental decorators (`"experimentalDeco
 }
 ```
 
-Watch out for two runtime pitfalls that TypeScript does not warn about on its own:
+:::caution[Bun resolves `tsconfig.json` from `process.cwd()`]
+When running `.ts` files directly, Bun reads `tsconfig.json` from the working directory, not beside the script. Running from another directory falls back to TC39 decorators and throws at class definition time (e.g. `TypeError: Properties can only be defined on Objects`). Run from your project root, pass `--tsconfig-override`, or ship compiled JS.
+:::
 
-> **Caution — Bun reads `tsconfig.json` from the working directory:** When Bun runs `.ts` files directly from source, it resolves decorator mode from the `tsconfig.json` in `process.cwd()`, not next to the entrypoint file. Starting a script from another directory falls back to TC39 standard decorators and fails at class definition time (for example `TypeError: Properties can only be defined on Objects`). Either run from your project root, pass `bun --tsconfig-override=/path/to/tsconfig.json`, or ship compiled JavaScript.
-
-> **Caution — `tsc` builds need `"useDefineForClassFields": false`:** Under `ES2022` and newer targets, `tsc` emits class field initializers that overwrite the prototype getters installed by `@Use` and `@RunValue`, causing injected fields to read `undefined` at runtime. If you compile to JavaScript with `tsc`, set `"useDefineForClassFields": false` in `compilerOptions`. Running TypeScript directly with Bun does not need this flag.
+:::caution[`tsc` builds require `"useDefineForClassFields": false`]
+Under `ES2022`+, `tsc` emits field initializers that overwrite the prototype getters installed by `@Use` and `@RunValue`, making them read `undefined` at runtime. Set `"useDefineForClassFields": false` when compiling with `tsc`. Running `.ts` directly with Bun does not need this.
+:::

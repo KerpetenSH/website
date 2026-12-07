@@ -13,6 +13,8 @@ export const DOC_SECTIONS: readonly DocSection[] = [
     pages: [
       "docs",
       "docs/reviewing",
+      "docs/comments",
+      "docs/output",
       "docs/skills",
       "docs/configuration",
       "docs/chatgpt-plan",
