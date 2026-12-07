@@ -3,7 +3,7 @@ title: GitHub Actions
 description: "A workflow that runs a Kerpeten review on every pull request, writes the findings to it as comments and shows them on the page of the run."
 ---
 
-This workflow reviews every pull request and writes the findings to it as comments. It also prints them in the log and on the summary page of the run. Save it as `.github/workflows/review.yml`:
+Save as `.github/workflows/review.yml` to review every pull request, post comments, and print findings to the job summary:
 
 ```yaml
 name: review
@@ -39,85 +39,24 @@ jobs:
           exit "$code"
 ```
 
-## Before the first run
+## Setup
 
-1. Run `kerpeten init` in the repository on your machine and commit the `.kerpeten.yml` it writes. [Getting started](/docs/) shows how.
-2. Add the key of your provider as a repository secret: **Settings → Secrets and variables → Actions → New repository secret**. The example uses `OPENROUTER_API_KEY`; for another provider change the name in the workflow too.
+1. Run `kerpeten init` locally and commit `.kerpeten.yml` ([Getting started](/docs/)).
+2. Add your provider key (`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, or `OPENAI_API_KEY`) under **Settings → Secrets and variables → Actions**.
 
-## What each part is for
+## How the workflow works
 
-| Part | Why |
-| --- | --- |
-| `permissions` | The job reads the code, and reads and writes the pull request with its comments. |
-| `if: ...head.repo.full_name == github.repository` | Skips pull requests from forks. GitHub gives them no secrets, so the review could not run. |
-| `ref: ...pull_request.head.sha` | Checks out the last commit of the pull request. Without it GitHub checks out a merge commit, and the review stops because `HEAD` is another commit. |
-| `fetch-depth: 0` | Fetches the whole history. The review needs the base commit, which a shallow clone does not have. |
-| `ripgrep` | The models search the code with it. |
-| `kerpeten review` | In a job for a `pull_request` or `pull_request_target` event, Kerpeten takes the number of the pull request from the event. `--mr <n>` names another one. Before 0.5.0, write `--mr ${{ github.event.pull_request.number }}`. |
-| `GH_TOKEN` | Kerpeten reads and writes the pull request with `gh`, which is on the runner already and takes its sign-in from this variable. |
-| `> review.txt` | The findings go to standard output. An error goes to standard error, so it shows in the log. |
-| `code=0`, `\|\| code=$?`, `exit "$code"` | The review ends with exit code 1 when a comment could not be written, after it printed the findings. These lines show the findings first and then fail the step. |
-| `continue-on-error: true` | A failed review shows as a failed step with a warning on the run, and the job still passes, so it never blocks a merge. The reason is in the log. Remove it to make the job fail. |
+- **`ref: ...head.sha` + `fetch-depth: 0`:** Checks out the exact PR head commit with full git history (required for the base commit and [incremental reviews](/docs/comments/#incremental-reviews-a-later-run)).
+- **`kerpeten review`:** Reads the PR number from `GITHUB_EVENT_PATH` and posts as `github-actions[bot]` via `GH_TOKEN`.
+- **`continue-on-error: true`:** Surfaces failures as warnings without blocking merges (remove it to block on errors).
+- **`code=0` wrapper:** Ensures findings print to the job summary even if comment posting exits `1`.
+- **Dry-run only:** Change `pull-requests: write` to `read` and pass `kerpeten review --dry-run`.
 
-## Write the comments to the pull request
+## Common variations
 
-Two lines of the workflow make the review write:
+### Cancel older runs on new pushes
 
-| In the workflow | Why |
-| --- | --- |
-| `pull-requests: write` | Lets the token of the workflow comment on the pull request |
-| `kerpeten review` without `--dry-run` | The review writes its comments |
-
-What the pull request gets:
-
-| On the pull request | What it holds |
-| --- | --- |
-| One review | A line comment for each finding that scores high enough |
-| One summary comment | The other findings. A later run updates it |
-
-- The comments come from `github-actions[bot]`, the identity of the workflow's own token.
-- A second run for the same commit writes no comment twice.
-- A run after a push reviews [only the new commits](/docs/reviewing/#a-later-run). `fetch-depth: 0` is needed for this too: the last reviewed commit must be in the clone.
-- The step fails with exit code 1 when a comment could not be written. The log says which one and why.
-
-[Reviewing](/docs/reviewing/#writing-the-comments-to-a-pull-request) has the details, the exit codes and the error messages.
-
-### From a bot account of your own
-
-To have the comments come from an account you choose, give the job a token of that account as `GH_TOKEN`:
-
-```yaml
-        env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          GH_TOKEN: ${{ secrets.KERPETEN_BOT_TOKEN }}
-```
-
-1. Sign in to GitHub as the bot account and create a fine-grained personal access token for the repository, with these repository permissions:
-
-   | Permission | Access |
-   | --- | --- |
-   | Pull requests | Read and write |
-   | Contents | Read-only |
-
-2. Add the token as a repository secret. The example calls it `KERPETEN_BOT_TOKEN`.
-
-Three rules of an organization can stop such a token:
-
-| Rule | What to know |
-| --- | --- |
-| Approval | An organization can require that a new fine-grained token is approved. Until then every write answers HTTP 403. |
-| Lifetime | An organization can refuse tokens that live too long. Choose an expiry it accepts. |
-| Resource owner | The resource owner of the token must be the organization. It is chosen when the token is created and cannot be changed later. |
-
-With a token that may not write, the step fails and the log has a line that ends with `not written: GitHub does not let the account gh is signed in to github.com with do this (HTTP 403): Resource not accessible by personal access token`.
-
-A pull request that already has a summary comment from another account may get a second one from the bot. [Reviewing](/docs/reviewing/#the-summary-comment-of-another-account) says when.
-
-### A push during the review
-
-A push to the pull request starts a new run. A run that is still reviewing the commit before it then writes nothing and fails with [`no comment was written: pull request 12 moved to commit ...`](/docs/reviewing/#when-nothing-is-written).
-
-To stop the older run instead, add this block at the top level of the workflow:
+Prevent stale runs from failing with [`moved to commit ...`](/docs/comments/#exit-codes) or racing on comments:
 
 ```yaml
 concurrency:
@@ -125,22 +64,7 @@ concurrency:
   cancel-in-progress: true
 ```
 
-It also keeps two runs for the same pull request from writing at the same time.
-
-## Only print the findings
-
-To review without writing a comment, change two lines of the workflow:
-
-| In the workflow | Change it to |
-| --- | --- |
-| `pull-requests: write` | `pull-requests: read` |
-| `kerpeten review` | `kerpeten review --dry-run` |
-
-The output then shows the [comment plan](/docs/reviewing/#the-comment-plan): the comments the review would write.
-
-## Without the GitHub CLI
-
-`--base` needs only git. It writes no comment, so it needs `--dry-run`. Replace the review step with this one:
+### Without `gh` (`--base` dry run)
 
 ```yaml
       - name: Review
@@ -149,13 +73,7 @@ The output then shows the [comment plan](/docs/reviewing/#the-comment-plan): the
         run: kerpeten review --dry-run --base ${{ github.event.pull_request.base.sha }}
 ```
 
-- The reviewer gets the commit messages instead of the title and the description.
-- There is no comment plan.
-- The `pull-requests` permission and `GH_TOKEN` are not needed.
-
-## Keep the result as a file
-
-`--json` prints the whole result as JSON. These steps upload it as an artifact of the run:
+### Upload JSON & fail on inline findings
 
 ```yaml
       - name: Review
@@ -168,22 +86,14 @@ The output then shows the [comment plan](/docs/reviewing/#the-comment-plan): the
         with:
           name: kerpeten-review
           path: review.json
-```
-
-`if: ${{ !cancelled() }}` uploads the file also when the review step failed because a comment could not be written.
-
-## Fail the job on a strong finding
-
-A review with findings ends with exit code 0. To make the job fail when a finding scores high enough for a comment on its line, add a step after the review that wrote `review.json`:
-
-```yaml
-      - name: No finding may be strong enough for a line comment
+      - name: Fail on strong findings
         run: jq -e '[.findings[] | select(.action == "inline" or .action == "suppressed_duplicate")] | length == 0' review.json
 ```
 
-A finding whose line comment is already on the pull request has the action `suppressed_duplicate` in a later run for the same commit, so the check counts both actions.
+<details>
+<summary>Posting from a custom bot account &amp; other endpoints</summary>
 
-## Another provider or endpoint
+- **Custom bot `GH_TOKEN`:** Create a fine-grained PAT on the bot account with **Pull requests: Read & write** and **Contents: Read-only**, and pass it as `GH_TOKEN: ${{ secrets.KERPETEN_BOT_TOKEN }}`. Org settings may require token approval, bounded expiry, and matching resource owner.
+- **Custom `base_url`:** Also set `KERPETEN_TRUSTED_ENDPOINTS` in `env` ([Configuration](/docs/configuration/#another-endpoint)).
 
-- The key variable follows the provider in `.kerpeten.yml`: `ANTHROPIC_API_KEY` for `anthropic`, `OPENAI_API_KEY` for `openai`, `OPENROUTER_API_KEY` for `openrouter`.
-- A model with its own `base_url` also needs `KERPETEN_TRUSTED_ENDPOINTS` in `env`. [Configuration](/docs/configuration/#another-endpoint) says what to put there.
+</details>
