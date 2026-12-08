@@ -13,6 +13,7 @@ Run `bun test` from the directory containing `tsconfig.json`.
 | --- | --- |
 | Full CLI (`argv` → stdout/stderr + exit code) | `HarnessApplication.create({ io, instances, overrides })` + `cli.run(argv)` |
 | Full workflow | `HarnessApplication.create(...)` + `workflow.run(input)` with `ScriptedLlm` |
+| Workflow structure (`places`, `print`, `mermaid`) | `new FlowTree(MyWorkflow)` (works without starting the container) |
 | Harness (`run` or `runWithNotes`) | `new Run(grant, { test: true }).give(Capability, double)` |
 | Single tool / permission denial | `new Run(grant, { test: true })` + `harness.toolbox(run).execute(name, input)` |
 | Run component or flow step | `HarnessApplication` + `Run({ container: app.container, test: true, values })` |
