@@ -31,13 +31,13 @@ export class SummaryHarness extends HarnessBase<string, Summary> {
 ## Why harness-kit
 
 - **Explicit permission boundaries:** Tools request `@Capability` classes via `@Use`; a `Run` only provides them if its `PermissionGrant` allows them. Startup throws `WiringError` on missing or unused permissions.
-- **Compile-time typed workflows:** `@Workflow` checks the step chain at compile time so every `@FlowStep` receives required fields and cannot overwrite an existing key.
+- **Compile-time typed workflows:** Build linear `steps` chains or modular branching flows with `flow`, `fragment`, `FlowWorkflowBase`, and `FlowTree` so every `@FlowStep` sees required fields, narrows optionals across branches, and avoids key collisions.
 - **Budgeted tool loops:** Every harness enforces `maxToolCalls`, `stepDeadline`, and `finalizeDeadline`, emits structured logs, tracks token/cache usage, and returns a complete, partial, or failed result.
 - **Incremental & long sessions:** Collect findings via `Notebook`, run sequential `Assignment`s in one prompt-cached session with auto-compaction, or fan out jobs with `HarnessPool`.
 - **Zero-mock testing:** Swap capabilities per container or `Run`, capture CLI `Io`, and run harnesses with a minimal `LlmAdapter` or `MockLanguageModelV4`.
 
 :::note
-`@kerpetensh/harness-kit` is at `0.7.0` on [npm](https://www.npmjs.com/package/@kerpetensh/harness-kit) ([GitHub](https://github.com/KerpetenSH/harness-kit)). Features on `master` after `0.7.0` (`assignments` and automatic compaction) are noted where they appear.
+`@kerpetensh/harness-kit` is at `0.8.0` on [npm](https://www.npmjs.com/package/@kerpetensh/harness-kit) ([GitHub](https://github.com/KerpetenSH/harness-kit)). Branching workflows (`flow`, `fragment`, `FlowWorkflowBase`, `FlowTree`) are pending release in [PR #21](https://github.com/KerpetenSH/harness-kit/pull/21).
 :::
 
 ## Architecture at a glance
@@ -68,7 +68,7 @@ Start with the [Quickstart](/docs/harness-kit/first-program/), or jump straight 
 | Context | `@Context`, `ContextBase` | Prompt builder with per-run nonce-fenced `dataBlock` sections | [Harnesses](/docs/harness-kit/harnesses/) |
 | Sessions | `Notebook`, `Assignment`, `SessionCompactor` | Incremental notes, prompt-cached assignments, and compaction | [Sessions](/docs/harness-kit/sessions/) |
 | Runs | `Run`, `@RunValue`, `PermissionGroupSet` | Execution scope, `@OnFlowStart` hooks, and permission grants | [Runs & permissions](/docs/harness-kit/runs/) |
-| Workflow & CLI | `@Workflow`, `@FlowStep`, `@CLI` | Type-checked step chains and strict CLI subcommands | [Workflows & CLI](/docs/harness-kit/workflows/) |
+| Workflow & CLI | `@Workflow`, `FlowWorkflowBase`, `flow`, `fragment`, `FlowTree`, `@FlowStep`, `@CLI` | Type-checked branching flows, step chains, and strict CLI subcommands | [Workflows & CLI](/docs/harness-kit/workflows/) |
 | Pool | `HarnessPool`, `UsageTally` | Bounded concurrent runs with shared deadline & circuit breaker | [Parallel pools](/docs/harness-kit/pools/) |
 | Skills | `SkillLibrary`, `SkillSource` | Read-only `SKILL.md` discovery, catalog limits, and tamper checks | [Skills](/docs/harness-kit/skills/) |
 | Models | `AiSdkAdapter`, `ChatGptAdapter` | AI SDK providers, ChatGPT OAuth plans, or custom `LlmAdapter` | [Models](/docs/harness-kit/models/) |

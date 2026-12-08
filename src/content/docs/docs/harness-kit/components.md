@@ -20,7 +20,7 @@ Kit decorators (`@Capability`, `@RunService`, `@Tool`, `@Harness`, `@FlowStep`, 
 | Harness | `@Harness({ name, tools, permissions })` | `HarnessBase` | `harness:<name>` | Program |
 | Context | `@Context({ ...limits })` | `ContextBase` | *(built with `new`)* | Per call |
 | Flow step | `@FlowStep({ name, description })` | `FlowStepBase` | `flow-step:<name>` | Program |
-| Workflow | `@Workflow({ name, description, steps, command? })` | `WorkflowBase` | `workflow:<name>` | Program |
+| Workflow | `@Workflow({ name, description, steps \| flow, command? })` | `WorkflowBase` / `FlowWorkflowBase` | `workflow:<name>` | Program |
 | CLI | `@CLI({ name, version, commands })` | `CliBase` | `cli:<name>` | Program |
 
 ## Program scope vs. run scope
@@ -130,11 +130,11 @@ During `app.start()`, the container validates the full graph before anything run
 - Every harness has a unique name and lists only `@Tool` classes with no duplicate tool names.
 - Tools only `@Use` `@Capability` classes that declare a `permission`.
 - Every permission in `permissionGroups` is used by at least one registered harness.
-- All tools, workflow steps, CLI commands, and transitive `@Use` targets are registered.
+- All tools, workflow steps (including steps inside branches, fragments, loops, and parallel blocks), CLI commands, and transitive `@Use` targets are registered.
 - Every `@OnFlowStart` method lives on a run-scoped component.
 - Every CLI command workflow defines `command`, names are unique, and no workflow belongs to two CLIs.
 
-Wiring failures throw `WiringError` (listing issues in `.problems`). CLI configuration issues throw `Error`.
+Wiring failures throw `WiringError` (listing issues in `.problems`, including the nested branch path for unregistered flow steps). CLI configuration issues throw `Error`.
 
 </details>
 
@@ -142,6 +142,7 @@ Wiring failures throw `WiringError` (listing issues in `.problems`). CLI configu
 <summary>Inspecting specs and registries at runtime</summary>
 
 - **Spec helpers:** `capabilitySpec`, `toolSpec`, `harnessSpec`, `flowStepSpec`, `workflowSpec`, `cliSpec`, and `contextSpec` read decorator metadata (throwing `UnmarkedClassError` on plain classes; `capabilitySpec` walks prototypes via `SPECS.nearest`).
+- **`FlowTree`:** `new FlowTree(WorkflowOrFlow)` inspects workflow graphs without starting the container via `.places()`, `.print()`, and `.mermaid()`.
 - **`CapabilityRegistry.specs`:** Sorted `readonly CapabilitySpec[]` across all registered capabilities without instantiating them.
 - **`HarnessRegistry.harnesses`:** Sorted `readonly HarnessClass[]` across all registered harnesses.
 
@@ -157,7 +158,7 @@ TypeScript erases `private` at runtime, so redefining a base `private` name in a
 | `CapabilityBase` | *(none)* | `capabilityName` |
 | `ProcessCapability` | `finish`, `text`, `spawn` | `MAX_RUN_MS`, `processSettings`, `collect`, `stream` |
 | `FlowStepBase` | *(none)* | `spec`, `name`, `run`, `command`, `execute`, `end` |
-| `WorkflowBase` | `container`, `permissionGroups`, `parts`, `program`, `chain` | `spec`, `name`, `command`, `finish`, `bind`, `expose`, `commandInput`, `run`, `execute`, `group`, `grant`, `admit`, `rescue` |
+| `WorkflowBase` / `FlowWorkflowBase` | `container`, `permissionGroups`, `parts`, `program`, `chain` | `spec`, `name`, `command`, `finish`, `bind`, `expose`, `commandInput`, `run`, `execute`, `group`, `grant`, `admit`, `rescue` |
 | `HarnessBase` | `tools`, `finalAnswer`, `finalOutput`, `finalRequest`, `noFinalAnswer`, `withNotes`, `resumable`, `contextWindow`, `handedOver`, `anew`, `chars`, `answered`, `takenKey`, `writtenKey`, `drive` | `spec`, `output`, `finalizeRequest`, `instructions`, `context`, `skippedToolCall`, `bind`, `toolbox`, `run`, `runWithNotes` |
 | `ContextBase` | `nonce` | `spec`, `text`, `notes`, `sections`, `dataBlock` |
 | `CliBase` | `container`, `commands` | `spec`, `io`, `bindCommands`, `usage`, `run` |

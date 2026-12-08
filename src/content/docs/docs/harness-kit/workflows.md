@@ -1,9 +1,9 @@
 ---
 title: Workflows, commands and the CLI
-description: "Type-safe flow-step chains, nested workflows, CLI commands, strict argument parsing, exit codes and error handling."
+description: "Type-safe branching flows (flow, fragment, FlowWorkflowBase, FlowTree), linear flow-step chains, nested workflows, CLI commands, strict argument parsing, exit codes and error handling."
 ---
 
-A `@Workflow` chains `@FlowStep` classes over a plain-object state and checks field availability at compile time. Add `command` to `@Workflow` and list it on `@CLI` to expose it as a strict CLI subcommand:
+A `@Workflow` composes `@FlowStep` classes over a plain-object state and verifies field availability, branch joins, and result types at compile time. Use `flow()` with `FlowWorkflowBase` for branching and reusable fragments, or list a `steps` tuple directly on `WorkflowBase` for simple linear chains. Adding `command` and listing the class on `@CLI` exposes it as a strict CLI subcommand:
 
 ```sh
 notes summarize --file notes.txt --model <model-id>
@@ -11,7 +11,7 @@ notes summarize --file notes.txt --model <model-id>
 
 ## 1. Flow steps (`@FlowStep`, `FlowStepBase`)
 
-Each step reads the accumulated state and returns new fields to merge in. Thread types forward with `After<typeof PreviousStep>`.
+Each step reads the accumulated state (or its own narrow `*Needs` interface) and returns new plain-object fields to merge in:
 
 ```ts title="ModelStep.ts"
 import { Inject } from "@asenajs/ioc";
@@ -46,7 +46,7 @@ export class SummarizeStep extends FlowStepBase {
   @Inject(SummaryHarness)
   private readonly harness!: SummaryHarness;
 
-  public async execute(state: After<typeof ModelStep>) {
+  public async execute(state: SummarizeNeeds) {
     const deadline = Date.now() + 60_000;
     const run = await this.harness.run(state.path, {
       llm: state.llm,
@@ -68,7 +68,7 @@ export class PrintStep extends FlowStepBase {
   @Inject(KitNames.IO)
   private readonly io!: KitInstances[KitNames.IO];
 
-  public execute(state: After<typeof SummarizeStep>) {
+  public execute(state: PrintNeeds) {
     this.io.out(state.summary);
 
     return {};
@@ -76,16 +76,141 @@ export class PrintStep extends FlowStepBase {
 }
 ```
 
-- **Omit the return type on `execute`:** TypeScript must infer the returned object shape for `After<typeof Step>` (use `import type` for the previous step). Return `{}` when adding nothing.
-- **No field collisions:** Returning a key already in `state` is rejected at compile time.
+- **Omit the return type on `execute`:** TypeScript infers the returned object shape automatically (for linear chains, `After<typeof PreviousStep>` also threads state forward). Return `{}` when adding nothing.
+- **Prefer narrow `*Needs` interfaces with `flow()`:** Declaring only the fields a step reads keeps steps decoupled across conditional branches and reusable fragments.
+- **No field collisions:** Returning a key already in `state` is rejected at compile time (unless scoped under `{ as: "key" }`).
 - **Early exit:** `return this.end(result)` skips remaining steps and `finish()`, returning `result` immediately.
 - **Accessors:** `this.run` gives the active `Run`; `this.command` gives the `CommandCall` (throws outside a CLI command).
 
-## 2. Workflows (`@Workflow`, `WorkflowBase`)
+## 2. Branching flows (`flow`, `fragment`, `FlowWorkflowBase`)
 
-`@Workflow` checks the `steps` tuple at compile time (keep `steps` inline or `as const`). Adding `command` exposes it as a CLI subcommand returning an exit code (`number`).
+Build modular, branching workflows with `flow<Input, Result>()`, extract shared sub-pipelines with `fragment<Needs, Result>(name)`, and bind the flow to a `FlowWorkflowBase`:
+
+```ts title="summarize-utils.ts"
+import { ExitCode, flow, fragment } from "@kerpetensh/harness-kit";
+import { FormatStep, ModelStep, PrintStep, SaveStep, SummarizeStep } from "./steps";
+import type { SummarizeInput } from "./summarize-types";
+
+export function publishFragment() {
+  return fragment<PublishNeeds, number>("publish")
+    .step(FormatStep)
+    .when("save enabled", (state) => state.save, (branch) => branch.step(SaveStep));
+}
+
+export function summarizeFlow() {
+  return flow<SummarizeInput, number>()
+    .step(ModelStep)
+    .step(SummarizeStep)
+    .whenHas("outputPath", (branch) => branch.use(publishFragment()))
+    .match("format", {
+      json: (branch) => branch.derive("rendered", (state) => ({ rendered: JSON.stringify(state.summary) })),
+      text: (branch) => branch.derive("rendered", (state) => ({ rendered: state.summary })),
+    })
+    .step(PrintStep)
+    .finish(() => ExitCode.OK);
+}
+```
 
 ```ts title="SummarizeCommand.ts"
+import { type CommandArgs, FlowWorkflowBase, UsageError, Workflow } from "@kerpetensh/harness-kit";
+import { summarizeFlow } from "./summarize-utils";
+import type { SummarizeInput } from "./summarize-types";
+
+@Workflow({
+  name: "summarize",
+  description: "Summarize a text file and optionally save the output.",
+  flow: summarizeFlow(),
+  command: {
+    name: "summarize",
+    usage: "--file <path> --model <model-id> [--output <path>] [--json]",
+    options: { file: { type: "string" }, model: { type: "string" }, output: { type: "string" }, json: { type: "boolean" } },
+  },
+})
+export class SummarizeCommand extends FlowWorkflowBase<ReturnType<typeof summarizeFlow>> {
+  public override commandInput(args: CommandArgs): SummarizeInput {
+    const path = args.string("file");
+    const model = args.string("model");
+    const outputPath = args.string("output");
+
+    if (path === undefined) throw new UsageError("--file is required");
+    if (model === undefined) throw new UsageError("--model is required");
+
+    return {
+      path,
+      model,
+      format: args.boolean("json") ? "json" : "text",
+      save: outputPath !== undefined,
+      ...(outputPath === undefined ? {} : { outputPath }),
+    };
+  }
+}
+```
+
+- **State & optional narrowing:** Fields added inside `.when(...)` become optional downstream. Narrow them cleanly with `.whenHas(key | keys, ...)` or `.ifHas(key, { yes, no })`, or use reusable type-guard predicates via `condition(name, predicate)`.
+- **Exhaustive branches:** Both `.ifElse(...)` / `.ifHas(...)` (when both `{ yes, no }` branches `.end(...)`) and `.match(...)` / `.choose(...)` (when every case `.end(...)`) return an `EndedFlow` and require no trailing `.finish()`.
+- **Fatal run failures bypass recovery:** A failing `@Use` run component (`run.failure`) still aborts `.try(...)` and `.retry(...)` immediately without entering `catch` or retrying.
+
+### FlowBuilder primitives
+
+| Method / Helper | Behavior |
+| --- | --- |
+| `.step(Part, { input?, as? })` | Appends a `@FlowStep` or nested `@Workflow`; optionally adapts inputs or scopes output under `as`. |
+| `.derive(name, fn)` | Runs a sync/async pure transform and merges returned fields into state (rejects collisions). |
+| `.when(name, pred, build)` / `.when(cond, build)` | Runs `build` when predicate holds; added fields become optional afterward. |
+| `.whenHas(key \| keys, build)` | Runs `build` when `key` (or every key in tuple) is defined, narrowing those keys inside. |
+| `.ifElse(name, pred, { yes, no })` / `.ifHas(key, { yes, no })` | Mutually exclusive branches merging shared keys (or `EndedFlow` if both end); uses `{ yes, no }` to avoid Promise `then` ambiguity. |
+| `.match(key, cases)` / `.choose(selector \| name + pick, cases)` | Exhaustive literal-union dispatch over a state field or `selector(name, pick)`. |
+| `.end(Part)` / `.end(name, fn)` | Terminates the current branch early with `Result`. |
+| `.endWhen(...)` / `.endWhenHas(key, target)` | Conditionally ends the workflow early without altering outer state when skipped. |
+| `.parallel(name, branches, { concurrency? })` / `.parallelScoped(...)` | Runs branches concurrently (flat-merging or scoping each under its key); refuses cross-branch collisions and ended branches. |
+| `.loop(name, { max, init, while, body, next, as? })` | Bounded iterative fold saving `LoopOutcome<Acc>` (`{ value, iterations, stoppedBy: "condition" \| "max" }`). |
+| `.forEach(name, { items, concurrency?, body, collect, as })` | Concurrent per-item sub-flow collecting outputs into `readonly Out[]` under `as`. |
+| `.try(name, build, { when?, catch })` | Guards a sub-flow with typed fallback recovery (`when` filters errors). |
+| `.retry(name, { attempts, backoffMs?, when? }, build)` | Retries transient failures up to `attempts` times with optional fixed `backoffMs`. |
+| `fragment<Needs, Result>(name)` + `.use(frag, { input?, as? })` | Defines and splices a reusable named sub-flow, directly or with `{ input, as }` adaptation. |
+
+### Inspecting workflows with `FlowTree`
+
+`FlowTree` inspects any `@Workflow` class (both `flow` and linear `steps`), runnable `FlowBuilder`, or `fragment` without booting the container:
+
+```ts
+import { FlowTree } from "@kerpetensh/harness-kit";
+
+const tree = new FlowTree(SummarizeCommand);
+
+tree.places();   // Every registered @FlowStep / nested @Workflow with its nested branch path
+tree.print();    // Human-readable ASCII tree
+tree.mermaid();  // Mermaid flowchart TD diagram
+```
+
+<details>
+<summary>Compile-time flow check markers</summary>
+
+| Marker type | Meaning |
+| --- | --- |
+| `FlowMissingFields<Part, Keys>` | A step requires fields absent from `State`. |
+| `StepNeedsOnEveryPath<Part, Keys>` | A step requires an optional field that was only added on a conditional path; narrow first. |
+| `StepNeedsOtherType<Part, Keys>` | A field is present in `State` with an incompatible type. |
+| `StepAddsDuplicateKeys<Part, Keys>` | A step or nested workflow adds keys already present in `State`; scope with `{ as }`. |
+| `StepAlwaysEndsUseEnd<Part>` | A step whose `execute` always calls `this.end(...)` must be attached via `.end()` or `.endWhen()`. |
+| `StepEndResultMismatch<Part, Expected>` | Early `this.end(...)` returns a type incompatible with the flow's `Result`. |
+| `EndStepDoesNotAlwaysEnd<Part>` | A step passed to `.end(Step)` does not always return `this.end(...)`. |
+| `DeriveAddsDuplicateKeys<Keys>` | `.derive(...)` returned a key already present in `State`. |
+| `KeyAlreadyInState<Key>` | `{ as }` on `.step`, `.use`, `.loop`, or `.forEach` collides with an existing key. |
+| `ConditionMissingFields<Name, Keys>` / `ConditionNeedsOnEveryPath` / `ConditionNeedsOtherType` | A reusable `condition(...)` requires missing, unnarrowed, or mismatched fields. |
+| `SelectorNeedsLiteralUnion<Name>` / `MatchNeedsLiteralUnion<Key>` | `.choose()` or `.match()` requires a finite string-literal union, not `string`. |
+| `ExtraBranchError<Extra>` | `.match()` or `.choose()` defines a branch key outside the allowed literal union. |
+| `ParallelBranchesCollide<Keys>` / `ParallelAddsDuplicateKeys<Keys>` / `ParallelBranchCannotEnd<Branch>` | Concurrent branches overwrite each other or outer `State`, or contain an unconditional `.end()`. |
+| `FragmentMissingFields<Name, Keys>` / `FragmentNeedsOnEveryPath` / `FragmentAddsDuplicateKeys` / `FragmentEndResultMismatch` | Spliced `fragment(...)` fails input, collision, or result checks at the `.use()` site. |
+| `FlowInputMismatch<Actual, Expected>` / `FlowResultMismatch<Actual, Expected>` | `@Workflow({ flow })` does not match the `FlowWorkflowBase` or subclass `commandInput` / `rescue` types. |
+
+</details>
+
+## 3. Linear workflows (`steps`, `WorkflowBase`)
+
+For straightforward sequential pipelines without branches, `@Workflow` accepts a `steps` tuple directly (keep `steps` inline or `as const`) with `WorkflowBase` and `After<typeof PreviousStep>`:
+
+```ts title="LinearSummarizeCommand.ts"
 @Workflow({
   name: "summarize",
   description: "Summarize a text file in one sentence.",
@@ -117,17 +242,18 @@ export class SummarizeCommand extends WorkflowBase<SummarizeInput, After<typeof 
 }
 ```
 
-- **Plain objects only:** Inputs, step return values, and nested workflow results must be plain objects (`{}` or `Object.create(null)`). Non-plain inputs throw before `rescue()`.
-- **Nested workflows:** A `WorkflowBase` implements `execute(input)` and can be listed directly in another workflow's `steps`, keeping inner state private and joining the open `Run`.
+- **Plain objects only:** Inputs, un-scoped step return values, and un-scoped nested workflow results must be plain objects (`{}` or `Object.create(null)`). Non-plain inputs throw before `rescue()`.
+- **Nested workflows:** A `WorkflowBase` or `FlowWorkflowBase` implements `execute(input)` and can be listed directly in `steps` or passed to `.step(...)`, keeping inner state private and joining the open `Run`.
+- **Uniform startup wiring:** `WorkflowRegistry` discovers every step across `steps`, branches, fragments, loops, and parallel nodes at container start and names the exact nested path on `WiringError`.
 
 <details>
-<summary>Compile-time Chain markers, execution lifecycle, and WorkflowBase hooks</summary>
+<summary>Linear Chain markers, execution lifecycle, and WorkflowBase hooks</summary>
 
 | Marker type | Meaning |
 | --- | --- |
 | `FlowStepNeedsMore<Step, Keys>` | A step requires fields missing from `Input` and earlier steps. |
 | `FlowStepAddsTwice<Step, Keys>` | A step adds a key already present in `state`. |
-| `FlowStepEndsWithOtherResult<Step, Got, Expected>` | `this.end(...)` does not match the workflow's `Result`. |
+| `FlowStepEndsWithOtherResult<Step>` | `this.end(...)` does not match the workflow's `Result`. |
 | `NoStepAdds<MissingKeys>` | Declared `State` on `WorkflowBase` requires keys no step produced. |
 | `StepsNeedTupleType` | `steps` widened to `PartClass[]` instead of a tuple (`as const`). |
 
@@ -137,14 +263,14 @@ When `workflow.run(input)` runs:
 3. Calls `admit(input, grant, gaps)`.
 4. Joins `input` keys into `@RunValue` values.
 5. Builds reached `@OnFlowStart` run components and runs `"run"` / `"workflow"` hooks.
-6. Calls `run.prepare(step)`, `step.execute(state)`, and merges returned fields until completion or `this.end`.
+6. Executes the step list or AST nodes (`run.prepare(step)`, `step.execute(state)`) until completion or early `WorkflowEnd`.
 7. Calls `finish(finalState)`.
 
 Any error in steps 1–7 goes to `rescue(error, partialState)` (which rethrows by default).
 
 | Hook | Purpose |
 | --- | --- |
-| `finish(state)` | **Required.** Builds `Result` from final `State`. |
+| `finish(state)` | **Required** on `WorkflowBase` (implemented automatically by `FlowWorkflowBase`). |
 | `commandInput(args)` | **Required for CLI.** Maps `CommandArgs` to `Input`. |
 | `group(input)` | Selects permission group name (`undefined` → `"all"`). |
 | `grant(input)` | Low-level override to return a custom `PermissionGrant`. |
@@ -153,7 +279,7 @@ Any error in steps 1–7 goes to `rescue(error, partialState)` (which rethrows b
 
 </details>
 
-## 3. Commands and the CLI (`@CLI`, `CliBase`, `ExitCode`)
+## 4. Commands and the CLI (`@CLI`, `CliBase`, `ExitCode`)
 
 Arguments parse via `parseArgs` with `strict: true, allowPositionals: false` (after consuming an optional leading `action` word). Use `oneOf` for mutually exclusive flags:
 
