@@ -147,6 +147,8 @@ export class SummarizeCommand extends FlowWorkflowBase<ReturnType<typeof summari
 }
 ```
 
+Or define the flow directly inside `protected override define()` on `WorkflowBase` / `FlowWorkflowBase` when the flow needs `@Inject` fields on the workflow class (and omit `@Service()` step classes by using inline `.step("name", (state, context) => ...)` callbacks).
+
 - **State & optional narrowing:** Fields added inside `.when(...)` become optional downstream. Narrow them cleanly with `.whenHas(key | keys, ...)` or `.ifHas(key, { yes, no })`, or use reusable type-guard predicates via `condition(name, predicate)`.
 - **Exhaustive branches:** Both `.ifElse(...)` / `.ifHas(...)` (when both `{ yes, no }` branches `.end(...)`) and `.match(...)` / `.choose(...)` (when every case `.end(...)`) return an `EndedFlow` and require no trailing `.finish()`.
 - **Fatal run failures bypass recovery:** A failing `@Use` run component (`run.failure`) still aborts `.try(...)` and `.retry(...)` immediately without entering `catch` or retrying.
@@ -358,6 +360,6 @@ export interface CommandSpec {
 
 - `oneOf` flags do not need entries in `options` (duplicating them throws at decoration time).
 - `CommandArgs`: `args.string(name)`, `args.boolean(name)`, `args.choice()` (returns selected `oneOf` flag or `fallback`, throws `UsageError` on >1), `args.action`, `args.flags`.
-- `this.command` (`CommandCall`): `program`, `name`, `report(msg)` (writes `<program> <command>: <msg>` to `io.err`), and `fail(code, msg)` (calls `report` and returns `code`).
+- `this.command` in `WorkflowBase` hooks (or `context.command` inside flow steps — `CommandCall`): `program`, `name`, `report(msg)` (writes `<program> <command>: <msg>` to `io.err`), and `fail(code, msg)` (calls `report` and returns `code`).
 
 </details>

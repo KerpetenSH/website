@@ -13,11 +13,12 @@ import { ReadLinesTool } from "./ReadLinesTool";
 import { summaryOutput } from "./schemas";
 import type { Summary } from "./types";
 
-@Harness({ name: "summary", tools: [ReadLinesTool], permissions: ["files:read"] })
+@Harness({
+  tools: [ReadLinesTool],
+  output: summaryOutput,
+  finalizeRequest: "Give the summary now.",
+})
 export class SummaryHarness extends HarnessBase<string, Summary> {
-  protected override readonly output = summaryOutput;
-  protected override readonly finalizeRequest = "Give the summary now.";
-
   protected instructions(): string {
     return "Read the file with read_lines, then summarize it in one sentence.";
   }
@@ -34,11 +35,7 @@ export class SummaryHarness extends HarnessBase<string, Summary> {
 - **Compile-time typed workflows:** Build linear `steps` chains or modular branching flows with `flow`, `fragment`, `FlowWorkflowBase`, `protected define()`, and `FlowTree` so every step sees required fields, narrows optionals across branches, and avoids key collisions.
 - **Budgeted tool loops:** Every harness enforces `maxToolCalls`, `stepDeadline`, and `finalizeDeadline`, emits structured logs, tracks token/cache usage, and returns a complete, partial, or failed result.
 - **Incremental & long sessions:** Collect findings via `Notebook`, run sequential `Assignment`s in one prompt-cached session with auto-compaction, or fan out jobs with `HarnessPool`.
-- **Zero-mock testing:** Swap capabilities per container or `Run`, capture CLI `Io`, and run harnesses with a minimal `LlmAdapter` or `MockLanguageModelV4`.
-
-:::note
-`@kerpetensh/harness-kit` is at `0.8.0` on [npm](https://www.npmjs.com/package/@kerpetensh/harness-kit) ([GitHub](https://github.com/KerpetenSH/harness-kit)). Branching workflows (`flow`, `fragment`, `FlowWorkflowBase`, `FlowTree`) are pending release in [PR #21](https://github.com/KerpetenSH/harness-kit/pull/21).
-:::
+- **Zero-mock testing:** Swap capabilities via `override(Target, fake)` or `Run({ test: true })`, capture CLI `Io`, and run harnesses with a minimal `LlmAdapter` or `MockLanguageModelV4`.
 
 ## Architecture at a glance
 
@@ -73,6 +70,14 @@ Start with the [Quickstart](/docs/harness-kit/first-program/), or jump straight 
 | Skills | `SkillLibrary`, `SkillSource` | Read-only `SKILL.md` discovery, catalog limits, and tamper checks | [Skills](/docs/harness-kit/skills/) |
 | Models | `AiSdkAdapter`, `ChatGptAdapter` | AI SDK providers, ChatGPT OAuth plans, or custom `LlmAdapter` | [Models](/docs/harness-kit/models/) |
 | Testing | `Run({ test: true })`, `Io` | Deterministic CLI, workflow, tool, and model tests | [Testing](/docs/harness-kit/testing/) |
+
+## Use with coding agents (`harness-kit-skills`)
+
+Install the official [harness-kit-skills](https://github.com/KerpetenSH/harness-kit-skills) agent skill so AI coding agents generate idiomatic `harness-kit` v2 code directly without guessing decorators or IoC rules:
+
+```sh
+npx skills add KerpetenSH/harness-kit-skills
+```
 
 ## Install and peer dependencies
 

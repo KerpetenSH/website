@@ -1,6 +1,6 @@
 ---
-title: Tools, harnesses and contexts
-description: "Define Zod-validated tools, run budgeted single-request harnesses with structured outputs, handle partial outcomes, and build prompt-injection-safe contexts."
+title: Tools, harnesses and data fencing
+description: "Define Zod-validated tools, run budgeted single-request harnesses with structured outputs, handle partial outcomes, and fence untrusted prompt data."
 ---
 
 A harness runs one model session with tools, a prompt context, call/time budgets, and structured logging.
@@ -23,7 +23,6 @@ import { TextFile } from "./TextFile";
 import type { ReadLinesInput } from "./types";
 
 @Tool({
-  name: "read_lines",
   description: "Returns up to 200 lines of the file, starting at line `from`. The first line is 1.",
   input: readLinesInput,
 })
@@ -41,7 +40,7 @@ export class ReadLinesTool {
 }
 ```
 
-- **Zod validation:** `@Tool` parses raw model arguments against `spec.input` before `execute()` is called.
+- **Inferred name & Zod validation:** `ReadLinesTool` infers the tool name `"read_lines"` automatically (pass `name` to override). `@Tool` parses raw model arguments against `spec.input` before `execute()` runs.
 - **Stateless singletons:** One tool instance serves all harnesses and concurrent runs; store per-run state in a `scope: "run"` capability or `@Service({ scope: Scope.PROTOTYPE })`.
 - **Registration:** List `entries` (or `components`) in `HarnessApplication.create(...)` and list tools in `@Harness({ tools })`. `permissions` on `@Harness` are derived automatically from the tools' `@Use` capabilities, or can be declared explicitly for validation.
 
@@ -64,17 +63,18 @@ export class ReadLinesTool {
 ## Harnesses and `harness.run()`
 
 ```ts title="ExplainHarness.ts"
-@Harness({ name: "explain", tools: [ReadLinesTool], permissions: ["files:read"] })
+@Harness({
+  tools: [ReadLinesTool],
+  output: explanationOutput,
+  finalizeRequest: "Give your answer and the line numbers it rests on.",
+})
 export class ExplainHarness extends HarnessBase<ExplainRequest, Explanation> {
-  protected override readonly output = explanationOutput;
-  protected override readonly finalizeRequest = "Give your answer and the line numbers it rests on.";
-
   protected instructions(): string {
     return "Answer the question about the file. Read the file with read_lines first.";
   }
 
   protected context(request: ExplainRequest, options: HarnessOptions): string {
-    const ctx = new ExplainContext(request, crypto.randomUUID());
+    const ctx = buildExplainContext(request, crypto.randomUUID());
 
     for (const note of ctx.notes) options.log.warn("context shortened", { note });
 
