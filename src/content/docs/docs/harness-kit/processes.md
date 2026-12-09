@@ -65,7 +65,7 @@ Evaluated per spawn (so `scope: "run"` capabilities can read `@Use(runKey)` fiel
 
 Both are `protected` methods on `ProcessCapability`:
 
-- **`collect(args, timeoutMs?, input?)`:** Buffers bounded output and returns `{ exitCode, stdout, stderr }`. Non-zero exit codes resolve normally; exceeding `timeoutMs` (default `ProcessCapability.MAX_RUN_MS`) sends `SIGKILL` and throws `ProcessTimeoutError`.
+- **`collect(args, timeoutMs?, input?)`:** Buffers `stdout`/`stderr` until exit (bounded in duration by `timeoutMs`, default `ProcessCapability.MAX_RUN_MS`) and returns `{ exitCode, stdout, stderr }`. Non-zero exit codes resolve normally; exceeding `timeoutMs` sends `SIGKILL` and throws `ProcessTimeoutError`; spawn failures reject directly.
 - **`stream(args, take, timeoutMs, input?)`:** Streams `stdout` chunks to `take(chunk)` (`timeoutMs` required). Returning `false` kills the process cleanly; throwing in `take` kills and rethrows. Returns `ProcessOutcome`:
 
 | `outcome.kind` | Meaning | Extra fields |
