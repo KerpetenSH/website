@@ -25,14 +25,14 @@ Capture `io` and pass a fake `env` in `instances`:
 
 ```ts title="cli.test.ts"
 import { expect, test } from "bun:test";
-import { ExitCode, HarnessApplication } from "@kerpetensh/harness-kit";
+import { createCli, ExitCode, HarnessApplication } from "@kerpetensh/harness-kit";
 
 test("summarize without a key is a usage error", async () => {
   const out: string[] = [];
   const err: string[] = [];
 
   const app = await HarnessApplication.create({
-    components: [NotesCli, SummarizeCommand, ModelStep, SummarizeStep, PrintStep, SummaryHarness, ReadLinesTool, TextFile],
+    entries: [SummarizeCommand],
     io: { out: (line) => out.push(line), err: (line) => err.push(line) },
     instances: { "notes:env": {} },
   });
@@ -40,7 +40,7 @@ test("summarize without a key is a usage error", async () => {
   await app.start();
 
   try {
-    const cli = await app.resolve(NotesCli);
+    const cli = await createCli({ name: "notes", version: "0.1.0", app, commands: [SummarizeCommand] });
     const code = await cli.run(["summarize", "--file", "notes.txt", "--model", "some-model"]);
 
     expect(code).toBe(ExitCode.USAGE);
@@ -144,7 +144,16 @@ test("read_lines validates input and enforces permissions", async () => {
 
 ## 5. Container doubles
 
-Swap a capability across an entire `HarnessApplication` by registering a subclass with the **exact same `@Capability` name and `permission`**, or by passing `overrides` to `HarnessApplication.create`:
+Swap a capability across an entire `HarnessApplication` by passing `overrides: [override(TargetClass, double)]` (or registering a subclass with the **exact same `@Capability` name and `permission`**):
+
+```ts title="overrides.ts"
+import { override } from "@kerpetensh/harness-kit";
+
+const app = await HarnessApplication.create({
+  entries: [SummarizeCommand],
+  overrides: [override(TextFile, { lines: async () => ["one", "two"] })],
+});
+```
 
 ```ts title="FixedFile.ts"
 @Capability({ name: "text-file", description: "Fixed test lines.", permission: "files:read", scope: "run" })
@@ -166,7 +175,9 @@ const file = await run.ready(TextFile);
 
 const step = await app.resolve(SummaryStep);
 await run.prepare(step);
-const added = await RunScope.enter(run, () => step.execute({ path: "unused.txt", llm, log }));
+const added = await RunScope.enter(run, () =>
+  step.execute({ path: "unused.txt", llm, log }, new StepContext("SummaryStep", run)),
+);
 ```
 
 </details>

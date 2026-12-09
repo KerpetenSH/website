@@ -1,6 +1,6 @@
 ---
 title: Runs and permissions
-description: "Run lifecycle, run-scoped components, @RunValue, @OnFlowStart hooks, permission groups, optional capability uses and failure propagation."
+description: "Run lifecycle, run-scoped components, typed runKey values, @OnStart hooks, permission groups, optional capability uses and failure propagation."
 ---
 
 A `Run` is the execution scope for one workflow invocation. It carries the permission grant, workflow input values, and lazily built run components.
@@ -8,28 +8,31 @@ A `Run` is the execution scope for one workflow invocation. It carries the permi
 ## What a `Run` holds
 
 - **`grant`:** Resolved `PermissionGrant` from `PermissionGroupSet` (defaults to built-in `"all"`).
-- **`values`:** Key-value map populated from every workflow input that started or joined the run.
-- **Run components:** Lazy per-run cache of `@RunService` and `scope: "run"` `@Capability` instances.
+- **`values`:** Key-value map populated from every workflow input that started or joined the run. Read via `@Use(runKey)` or `run.get(runKey)`.
+- **Run components:** Lazy per-run cache of `@Service({ scope: Scope.PROTOTYPE })` and `scope: "run"` `@Capability` instances.
 - **`failure`:** First fatal build error (`RunFailure`) if constructing a run component fails.
 
 **Opening vs. joining:** Calling `workflow.run(input)` outside a run opens a new `Run` and enters `RunScope`. A nested workflow **joins** the active `Run`, keeps its existing `grant`, and merges new `input` keys via `run.join(input)` (conflicting key values compared by `Object.is` throw).
 
-Inside flow steps, read `this.run` (e.g. `this.run.grant`). Elsewhere, use `RunScope.find()` or `RunScope.current()`.
+Inside flow steps and `.step(name, fn)` callbacks, read `context.run` (e.g. `context.run.grant`, `context.run.get(pathKey)`). Elsewhere, use `RunScope.find()` or `RunScope.current()`.
 
-## Run components and `@RunValue`
+## Run components and `runKey<T>`
 
-Use `@Capability({ ..., scope: "run" })` for per-run external I/O and `@RunService(name)` for internal per-run state.
+Use `@Capability({ ..., scope: "run" })` for per-run external I/O and `@Service({ scope: Scope.PROTOTYPE })` for internal per-run state.
 
 ```ts title="LineCount.ts"
-import { OnFlowStart, RunService, RunValue, Use } from "@kerpetensh/harness-kit";
+import { OnStart, Scope, Service } from "@asenajs/ioc";
+import { runKey, Use } from "@kerpetensh/harness-kit";
 import { TextFile } from "./TextFile";
 
-@RunService("notes:line-count")
+const pathKey = runKey<string>("path");
+
+@Service({ scope: Scope.PROTOTYPE })
 export class LineCount {
   @Use(TextFile)
   private readonly file!: TextFile;
 
-  @RunValue("path")
+  @Use(pathKey)
   private readonly path!: string;
 
   private counted = 0;
@@ -38,7 +41,7 @@ export class LineCount {
     return this.counted;
   }
 
-  @OnFlowStart({ type: "run" })
+  @OnStart()
   public async count(): Promise<void> {
     this.counted = (await this.file.lines(1, Number.MAX_SAFE_INTEGER)).length;
   }
@@ -46,24 +49,22 @@ export class LineCount {
 ```
 
 - **Lazy & deduplicated:** Built once on first `@Use`; `@Use` dependencies build first.
-- **Permanently bound:** Bound to its creating `Run` via `RunScope.bind` so `@Use` and `@RunValue` always resolve against that run (including inside `constructor()`).
-- **Swappable by name:** Registering a subclass under the same component name replaces it across the entire run; see [Container doubles](/docs/harness-kit/testing/#5-container-doubles).
-- **Missing `@RunValue`:** Reading an unset key throws an error naming the class, field, and key.
+- **Permanently bound:** Bound to its creating `Run` via `RunScope.bind` so `@Use` always resolves against that run (including inside `constructor()` and async `@OnStart()` hooks).
+- **Swappable by name or `override()`:** Registering a subclass under the same component name or passing `override(LineCount, fake)` in `HarnessApplication.create({ overrides })` replaces it across the run; see [Container doubles](/docs/harness-kit/testing/#5-container-doubles).
+- **Missing `runKey`:** Reading an unset key via `@Use(key)` or `run.get(key)` throws an error naming the key (plus class and field for `@Use`).
 
 ### Lifecycle hooks
 
 | Hook | Source | When it runs |
 | --- | --- | --- |
-| `@OnStart()` | `@asenajs/ioc` | Immediately when the `Run` constructs the component. |
-| `@OnFlowStart({ type: "run" })` | `@kerpetensh/harness-kit` | Once per `Run` before the first step of a workflow that reaches it (or right after late build). |
-| `@OnFlowStart({ type: "workflow" })` | `@kerpetensh/harness-kit` | Every time a workflow that reaches it starts inside the run. |
+| `@OnStart()` on singleton | `@asenajs/ioc` | At `app.start()` once for the program. |
+| `@OnStart()` on run component | `@asenajs/ioc` | Awaited once per `Run` when the component is first built (with `@Use` already bound). |
 
 <details>
 <summary>How FlowPlan reachability and fatal build failures (run.failure) work</summary>
 
-- **Reachability:** At startup, `FlowPlan` traces `@Inject`, `@Use`, and `@Harness.tools` (stopping at nested workflow boundaries) to see which run components each workflow reaches. A tool's `@Use` edge is followed only when the run's grant permits that capability.
-- **Throwing hooks:** Placing `@OnFlowStart` on a program-scoped component fails `app.start()`. If an `@OnFlowStart` hook throws, the workflow fails before executing any step.
-- **Fatal build failures (`run.failure`):** If constructing a run component or running its start hooks throws, `Run` stores the error in `run.failure`. Any active or subsequent `harness.run()`, `harness.runWithNotes()`, `HarnessPool.run()`, or enclosing `Workflow.run()` aborts and rethrows that original error — even if a step caught or replaced it.
+- **Reachability:** At startup, `FlowPlan` traces workflow `@Inject`/`@Use`, flow steps, `@Harness.tools`, and `@Use` dependencies (stopping at nested workflow boundaries) to see which run components each workflow reaches. A tool's `@Use` edge is followed only when the run's grant permits that capability.
+- **Fatal build failures (`run.failure`):** If constructing a run component or running its `@OnStart()` hook throws, `Run` stores the error in `run.failure`. Any active or subsequent `harness.run()`, `harness.runWithNotes()`, `HarnessPool.run()`, or enclosing `Workflow.run()` aborts and rethrows that original error — even if a step caught or replaced it.
 
 </details>
 
@@ -122,7 +123,7 @@ export class LookupTool {
   @Use(TextFile)
   private readonly file!: TextFile;
 
-  @Use(WebSearch, { required: false })
+  @Use(WebSearch, { optional: true })
   private readonly web: WebSearch | undefined;
 
   public async execute(input: z.infer<typeof lookupInput>): Promise<string[]> {
@@ -137,13 +138,13 @@ export class LookupTool {
 ```
 
 - Type the field as `CapabilityClass | undefined` with no `!`.
-- `@Harness.permissions` **must still list** `"web:search"` because it remains part of the harness's declared surface.
+- When `@Harness` omits `permissions`, `"web:search"` is automatically included in its derived permissions; when listed explicitly, it **must still appear**.
 - When `offline` runs, `this.web` is `undefined`, `WebSearch` is never constructed, and `admit()` receives an `OptionalGap`.
 
 :::note[Security boundary: what is and isn't gated]
 Permissions restrict **what a model's tools can access**, not your application code:
 - **Gated:** `@Use` fields on `@Tool` classes.
-- **Not gated:** `@Use` fields on `@FlowStep` or run components (including capability-to-capability `@Use`), and all `@Inject` singletons. Flow steps read `this.run.grant` or `admit()` to branch on permissions.
+- **Not gated:** `@Use` fields on flow steps or run components (including capability-to-capability `@Use`), and all `@Inject` singletons. Flow steps read `context.run.grant` or `admit()` to branch on permissions.
 :::
 
 <details>

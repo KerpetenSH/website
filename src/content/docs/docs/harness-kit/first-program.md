@@ -16,26 +16,27 @@ First, [install the packages](/docs/harness-kit/#install-and-peer-dependencies) 
 ```text
 main.ts
   └─▶ SummaryWorkflow (@Workflow) ── opens Run({ values: { path, llm, log } })
-        └─▶ SummaryStep (@FlowStep)
-              └─▶ SummaryHarness (@Harness, permissions: ["files:read"])
+        └─▶ SummaryStep (@Service)
+              └─▶ SummaryHarness (@Harness, tools: [ReadLinesTool])
                     └─▶ ReadLinesTool (@Tool) ──@Use──▶ TextFile (@Capability, scope: "run")
 ```
 
 ## 1. Capability (`TextFile.ts`)
 
-Capabilities are the only layer that touches files, HTTP, git, or subprocesses. Marking `scope: "run"` with `@RunValue("path")` locks each run to its own target file so the model cannot request arbitrary paths.
+Capabilities are the only layer that touches files, HTTP, git, or subprocesses. Marking `scope: "run"` and reading a typed `runKey("path")` via `@Use` locks each run to its own target file so the model cannot request arbitrary paths.
 
 ```ts title="TextFile.ts"
-import { Capability, CapabilityBase, RunValue } from "@kerpetensh/harness-kit";
+import { Capability, runKey, Use } from "@kerpetensh/harness-kit";
+
+const pathKey = runKey<string>("path");
 
 @Capability({
-  name: "text-file",
   description: "Reads lines of the text file the run is about.",
   permission: "files:read",
   scope: "run",
 })
-export class TextFile extends CapabilityBase {
-  @RunValue("path")
+export class TextFile {
+  @Use(pathKey)
   private readonly path!: string;
 
   public async lines(from: number, count: number): Promise<string[]> {
@@ -109,7 +110,7 @@ export class ReadLinesTool {
 
 ## 4. Harness (`SummaryHarness.ts`)
 
-Binds system `instructions()`, initial `context()`, allowed `tools`, required `permissions`, and the structured `output` schema. At startup, the container verifies `"files:read"` matches `TextFile`.
+Binds system `instructions()`, initial `context()`, allowed `tools`, and the structured `output` schema. Required `permissions` (`["files:read"]`) are derived from `ReadLinesTool`'s `@Use(TextFile)` capability automatically unless you list `permissions` explicitly.
 
 ```ts title="SummaryHarness.ts"
 import { Harness, HarnessBase } from "@kerpetensh/harness-kit";
@@ -117,7 +118,7 @@ import { ReadLinesTool } from "./ReadLinesTool";
 import { summaryOutput } from "./schemas";
 import type { Summary } from "./types";
 
-@Harness({ name: "summary", tools: [ReadLinesTool], permissions: ["files:read"] })
+@Harness({ tools: [ReadLinesTool] })
 export class SummaryHarness extends HarnessBase<string, Summary> {
   protected override readonly output = summaryOutput;
   protected override readonly finalizeRequest = "Give the summary now.";
@@ -137,13 +138,12 @@ export class SummaryHarness extends HarnessBase<string, Summary> {
 Injects `SummaryHarness` via `@Inject` and runs it with explicit budgets. Omit the return type on `execute()` so TypeScript infers `{ summary: string }` for downstream steps.
 
 ```ts title="SummaryStep.ts"
-import { Inject } from "@asenajs/ioc";
-import { FlowStep, FlowStepBase } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
 import { SummaryHarness } from "./SummaryHarness";
 import type { SummaryInput } from "./types";
 
-@FlowStep({ name: "summarize", description: "Has the model read the file and summarize it." })
-export class SummaryStep extends FlowStepBase {
+@Service()
+export class SummaryStep {
   @Inject(SummaryHarness)
   private readonly harness!: SummaryHarness;
 
@@ -175,9 +175,9 @@ import { type After, Workflow, WorkflowBase } from "@kerpetensh/harness-kit";
 import { SummaryStep } from "./SummaryStep";
 import type { SummaryInput } from "./types";
 
-@Workflow({ name: "summary", description: "Summarizes a text file.", steps: [SummaryStep] })
+@Workflow({ description: "Summarizes a text file.", steps: [SummaryStep] })
 export class SummaryWorkflow extends WorkflowBase<SummaryInput, After<typeof SummaryStep>, string> {
-  protected finish(state: After<typeof SummaryStep>): string {
+  protected override finish(state: After<typeof SummaryStep>): string {
     return state.summary;
   }
 }
@@ -185,16 +185,12 @@ export class SummaryWorkflow extends WorkflowBase<SummaryInput, After<typeof Sum
 
 ## 7. Entrypoint (`main.ts`)
 
-Registers components in `HarnessApplication.create()`, runs startup checks with `app.start()`, and executes the workflow.
+Passes `entries: [SummaryWorkflow]` to `HarnessApplication.create()` (auto-discovering `SummaryStep`, `SummaryHarness`, `ReadLinesTool`, and `TextFile`), runs startup checks with `app.start()`, and executes the workflow.
 
 ```ts title="main.ts"
 import { HarnessApplication } from "@kerpetensh/harness-kit";
 import { AiSdkAdapter } from "@kerpetensh/harness-kit/ai-sdk";
-import { ReadLinesTool } from "./ReadLinesTool";
-import { SummaryHarness } from "./SummaryHarness";
-import { SummaryStep } from "./SummaryStep";
 import { SummaryWorkflow } from "./SummaryWorkflow";
-import { TextFile } from "./TextFile";
 
 const [path, model] = process.argv.slice(2);
 
@@ -213,7 +209,7 @@ const quiet = () => {};
 const log = { debug: quiet, info: quiet, warn: (message: string) => console.error(message) };
 
 const app = await HarnessApplication.create({
-  components: [TextFile, ReadLinesTool, SummaryHarness, SummaryStep, SummaryWorkflow],
+  entries: [SummaryWorkflow],
 });
 
 await app.start();
@@ -241,7 +237,7 @@ Use `provider: "openai"`, `baseUrl: "http://localhost:11434/v1"`, any non-empty 
 
 1. `HarnessApplication.create()` registered the five classes in `@asenajs/ioc`.
 2. `app.start()` verified `ReadLinesTool`, `TextFile`'s permission, and `SummaryHarness.permissions`.
-3. `workflow.run()` opened a `Run` (with the `"all"` grant) and stored `{ path, llm, log }` for `@RunValue`.
+3. `workflow.run()` opened a `Run` (with the `"all"` grant) and stored `{ path, llm, log }` for `@Use(pathKey)` / `run.get(pathKey)`.
 4. When the model called `read_lines`, the `Run` lazily built `TextFile`, verified `"files:read"`, and cached it for the run.
 5. `SummaryHarness` parsed the structured `Summary`, and `SummaryWorkflow.finish()` returned `state.summary`.
 

@@ -31,7 +31,7 @@ export class SummaryHarness extends HarnessBase<string, Summary> {
 ## Why harness-kit
 
 - **Explicit permission boundaries:** Tools request `@Capability` classes via `@Use`; a `Run` only provides them if its `PermissionGrant` allows them. Startup throws `WiringError` on missing or unused permissions.
-- **Compile-time typed workflows:** Build linear `steps` chains or modular branching flows with `flow`, `fragment`, `FlowWorkflowBase`, and `FlowTree` so every `@FlowStep` sees required fields, narrows optionals across branches, and avoids key collisions.
+- **Compile-time typed workflows:** Build linear `steps` chains or modular branching flows with `flow`, `fragment`, `FlowWorkflowBase`, `protected define()`, and `FlowTree` so every step sees required fields, narrows optionals across branches, and avoids key collisions.
 - **Budgeted tool loops:** Every harness enforces `maxToolCalls`, `stepDeadline`, and `finalizeDeadline`, emits structured logs, tracks token/cache usage, and returns a complete, partial, or failed result.
 - **Incremental & long sessions:** Collect findings via `Notebook`, run sequential `Assignment`s in one prompt-cached session with auto-compaction, or fan out jobs with `HarnessPool`.
 - **Zero-mock testing:** Swap capabilities per container or `Run`, capture CLI `Io`, and run harnesses with a minimal `LlmAdapter` or `MockLanguageModelV4`.
@@ -43,11 +43,11 @@ export class SummaryHarness extends HarnessBase<string, Summary> {
 ## Architecture at a glance
 
 ```text
-CLI (@CLI)
+CLI (createCli)
   └─▶ Workflow (@Workflow) ──── opens/joins Run (grant + values + run components)
-        └─▶ FlowStep (@FlowStep)
+        └─▶ Step (@Service() or .step(name, fn))
               ├─▶ Harness (@Harness)
-              │     ├─ Context (@Context) ── nonce-fenced dataBlock
+              │     ├─ DataFence ── nonce-fenced blocks
               │     ├─ Notebook / Assignments / Compaction
               │     └─ LlmAdapter (@kerpetensh/harness-kit/ai-sdk or custom)
               │           └─▶ Tool (@Tool) ──@Use (permission-gated)──▶ Capability (@Capability)
@@ -60,15 +60,15 @@ Start with the [Quickstart](/docs/harness-kit/first-program/), or jump straight 
 
 | Block | Decorators / Classes | Role | Guide |
 | --- | --- | --- | --- |
-| Capability | `@Capability`, `CapabilityBase` | Reaches outside (files, HTTP, git); optional `permission` & `"run"` scope | [Components](/docs/harness-kit/components/) |
+| Capability | `@Capability` | Reaches outside (files, HTTP, git); optional `permission` & `"run"` scope | [Components](/docs/harness-kit/components/) |
 | Subprocess | `ProcessCapability` | Runs external commands without a shell, with timeouts & stdin piping | [Subprocesses](/docs/harness-kit/processes/) |
-| Service | `@Service`, `@RunService` | Stateless singleton (`@asenajs/ioc`) or lazy per-run state | [Components](/docs/harness-kit/components/) |
+| Service | `@Service` | Stateless singleton or `Scope.PROTOTYPE` per-run state (`@asenajs/ioc`) | [Components](/docs/harness-kit/components/) |
 | Tool | `@Tool`, `ToolError`, `Toolbox` | Model-callable action validated with Zod | [Harnesses](/docs/harness-kit/harnesses/) |
 | Harness | `@Harness`, `HarnessBase` | Budgeted model + tool loop returning structured output or notes | [Harnesses](/docs/harness-kit/harnesses/) |
-| Context | `@Context`, `ContextBase` | Prompt builder with per-run nonce-fenced `dataBlock` sections | [Harnesses](/docs/harness-kit/harnesses/) |
+| Data fencing | `DataFence` | Nonce-fenced data blocks for prompt safety | [Harnesses](/docs/harness-kit/harnesses/) |
 | Sessions | `Notebook`, `Assignment`, `SessionCompactor` | Incremental notes, prompt-cached assignments, and compaction | [Sessions](/docs/harness-kit/sessions/) |
-| Runs | `Run`, `@RunValue`, `PermissionGroupSet` | Execution scope, `@OnFlowStart` hooks, and permission grants | [Runs & permissions](/docs/harness-kit/runs/) |
-| Workflow & CLI | `@Workflow`, `FlowWorkflowBase`, `flow`, `fragment`, `FlowTree`, `@FlowStep`, `@CLI` | Type-checked branching flows, step chains, and strict CLI subcommands | [Workflows & CLI](/docs/harness-kit/workflows/) |
+| Runs | `Run`, `runKey`, `@Use`, `PermissionGroupSet` | Execution scope, `@OnStart` hooks, and permission grants | [Runs & permissions](/docs/harness-kit/runs/) |
+| Workflow & CLI | `@Workflow`, `FlowWorkflowBase`, `flow`, `fragment`, `FlowTree`, `StepContext`, `createCli` | Type-checked branching flows, step chains, and strict CLI subcommands | [Workflows & CLI](/docs/harness-kit/workflows/) |
 | Pool | `HarnessPool`, `UsageTally` | Bounded concurrent runs with shared deadline & circuit breaker | [Parallel pools](/docs/harness-kit/pools/) |
 | Skills | `SkillLibrary`, `SkillSource` | Read-only `SKILL.md` discovery, catalog limits, and tamper checks | [Skills](/docs/harness-kit/skills/) |
 | Models | `AiSdkAdapter`, `ChatGptAdapter` | AI SDK providers, ChatGPT OAuth plans, or custom `LlmAdapter` | [Models](/docs/harness-kit/models/) |
@@ -110,7 +110,7 @@ Model SDK imports are isolated in a separate subpath. If you write a [custom `Ll
 
 ```ts
 import { Inject, OnStart, Service } from "@asenajs/ioc";
-import { Capability, CapabilityBase, Tool, Use } from "@kerpetensh/harness-kit";
+import { Capability, Tool, Use } from "@kerpetensh/harness-kit";
 import { AiSdkAdapter } from "@kerpetensh/harness-kit/ai-sdk"; // optional subpath
 ```
 
@@ -138,5 +138,5 @@ When running `.ts` files directly, Bun reads `tsconfig.json` from the working di
 :::
 
 :::caution[`tsc` builds require `"useDefineForClassFields": false`]
-Under `ES2022`+, `tsc` emits field initializers that overwrite the prototype getters installed by `@Use` and `@RunValue`, making them read `undefined` at runtime. Set `"useDefineForClassFields": false` when compiling with `tsc`. Running `.ts` directly with Bun does not need this.
+Under `ES2022`+, `tsc` emits field initializers that overwrite the prototype getters installed by `@Use`, making them read `undefined` at runtime. Set `"useDefineForClassFields": false` when compiling with `tsc`. Running `.ts` directly with Bun does not need this.
 :::

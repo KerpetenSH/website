@@ -44,8 +44,8 @@ export class ReviewHarness extends HarnessBase<string, never> {
 ```ts title="ReviewStep.ts"
 const findingSchema = z.strictObject({ line: z.int().min(1), title: z.string().min(1) });
 
-@FlowStep({ name: "review", description: "Collects findings into a notebook." })
-export class ReviewStep extends FlowStepBase {
+@Service()
+export class ReviewStep {
   @Inject(ReviewHarness)
   private readonly harness!: ReviewHarness;
 
