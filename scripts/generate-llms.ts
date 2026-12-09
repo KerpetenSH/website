@@ -35,6 +35,7 @@ const HEADER = `# Kerpeten
 > Kerpeten is an open source code review harness. A reviewer model finds defects in a change, and a judge model checks each finding against the code. harness-kit is the framework it is built on.
 
 - Documentation: ${SITE_URL}/docs/
+- Benchmarks: ${SITE_URL}/benchmarks/
 - Kerpeten on GitHub: ${KERPETEN_URL}
 - harness-kit on GitHub: ${KIT_URL}
 `;

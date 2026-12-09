@@ -58,6 +58,10 @@ export const DOC_PAGES: readonly string[] = DOC_SECTIONS.flatMap((section) => se
 
 export const SITE_URL = "https://kerpeten.sh";
 
+export const BENCHMARKS_URL = "/benchmarks/";
+
+export const BENCHMARK_SOURCE_URL = "https://github.com/kodustech/codereviewbench";
+
 export const KERPETEN_URL = "https://github.com/KerpetenSH/kerpeten";
 
 export const KIT_URL = "https://github.com/KerpetenSH/harness-kit";

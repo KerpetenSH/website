@@ -136,7 +136,8 @@ pre {
   text-decoration-color: transparent;
 }
 
-.top-nav a:hover {
+.top-nav a:hover,
+.top-nav a[aria-current="page"] {
   background: none;
   color: inherit;
   text-decoration-color: var(--k-mark-fill);

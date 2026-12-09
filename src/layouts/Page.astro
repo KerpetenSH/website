@@ -6,7 +6,7 @@ import "../styles/tokens.css";
 import "../styles/backdrop.css";
 import "../styles/landing.css";
 import { docLink } from "../doc-links.ts";
-import { DOC_SECTIONS, KERPETEN_URL, KIT_URL, NPM_URL } from "../navigation.ts";
+import { BENCHMARKS_URL, DOC_SECTIONS, KERPETEN_URL, KIT_URL, NPM_URL } from "../navigation.ts";
 
 interface Props {
   title: string;
@@ -62,6 +62,9 @@ const sections = await Promise.all(
               </a>
             ))
           }
+          <a href={BENCHMARKS_URL} aria-current={Astro.url.pathname === BENCHMARKS_URL ? "page" : undefined}>
+            Benchmarks
+          </a>
           <a class="top-out" href={KERPETEN_URL}>GitHub</a>
         </nav>
         <button class="theme" type="button" data-theme-toggle aria-label="Switch between the dark and the light theme">
@@ -80,6 +83,7 @@ const sections = await Promise.all(
       <div class="wrap foot-row">
         <p class="foot-note">Kerpeten is Turkish for pincers. MIT license. Written by LibirSoft.</p>
         <nav class="foot-nav" aria-label="Project">
+          <a href={BENCHMARKS_URL}>Benchmarks</a>
           <a href={KERPETEN_URL}>kerpeten on GitHub</a>
           <a href={KIT_URL}>harness-kit on GitHub</a>
           <a href={NPM_URL}>npm</a>
