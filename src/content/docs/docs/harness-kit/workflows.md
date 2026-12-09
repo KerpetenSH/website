@@ -3,37 +3,37 @@ title: Workflows, commands and the CLI
 description: "Type-safe branching flows (flow, fragment, FlowWorkflowBase, FlowTree), linear flow-step chains, nested workflows, CLI commands, strict argument parsing, exit codes and error handling."
 ---
 
-A `@Workflow` composes `@FlowStep` classes over a plain-object state and verifies field availability, branch joins, and result types at compile time. Use `flow()` with `FlowWorkflowBase` for branching and reusable fragments, or list a `steps` tuple directly on `WorkflowBase` for simple linear chains. Adding `command` and listing the class on `@CLI` exposes it as a strict CLI subcommand:
+A `@Workflow` composes `@Service()` step classes or inline `.step(name, fn)` callbacks over a plain-object state and verifies field availability, branch joins, and result types at compile time. Use `flow()` with `FlowWorkflowBase` (or `protected define()`) for branching and reusable fragments, or list a `steps` tuple directly on `WorkflowBase` for simple linear chains. Adding `command` and passing the class to `createCli(...)` exposes it as a strict CLI subcommand:
 
 ```sh
 notes summarize --file notes.txt --model <model-id>
 ```
 
-## 1. Flow steps (`@FlowStep`, `FlowStepBase`)
+## 1. Flow steps (`@Service()`, `StepContext`)
 
 Each step reads the accumulated state (or its own narrow `*Needs` interface) and returns new plain-object fields to merge in:
 
 ```ts title="ModelStep.ts"
-import { Inject } from "@asenajs/ioc";
-import { ExitCode, FlowStep, FlowStepBase, type HarnessLogger, type LlmAdapter } from "@kerpetensh/harness-kit";
+import { Inject, Service } from "@asenajs/ioc";
+import { ExitCode, type HarnessLogger, type LlmAdapter, type StepContext } from "@kerpetensh/harness-kit";
 import { AiSdkAdapter } from "@kerpetensh/harness-kit/ai-sdk";
 import type { Env, SummarizeInput } from "./summarize-types";
 
-@FlowStep({ name: "model", description: "Builds the model adapter and logger." })
-export class ModelStep extends FlowStepBase {
+@Service()
+export class ModelStep {
   @Inject("notes:env")
   private readonly env!: Env;
 
-  public execute(state: SummarizeInput) {
+  public execute(state: SummarizeInput, context: StepContext) {
     const apiKey = this.env.OPENROUTER_API_KEY;
 
     if (apiKey === undefined) {
-      return this.end(this.command.fail(ExitCode.USAGE, "OPENROUTER_API_KEY is not set"));
+      return context.end(context.command.fail(ExitCode.USAGE, "OPENROUTER_API_KEY is not set"));
     }
 
     const llm: LlmAdapter = AiSdkAdapter.fromSettings({ provider: "openrouter", model: state.model, apiKey, zdr: false });
     const quiet = () => {};
-    const log: HarnessLogger = { debug: quiet, info: quiet, warn: (msg) => this.command.report(msg) };
+    const log: HarnessLogger = { debug: quiet, info: quiet, warn: (msg) => context.command.report(msg) };
 
     return { llm, log };
   }
@@ -41,8 +41,8 @@ export class ModelStep extends FlowStepBase {
 ```
 
 ```ts title="SummarizeStep.ts"
-@FlowStep({ name: "summarize", description: "Has the model read the file and summarize it." })
-export class SummarizeStep extends FlowStepBase {
+@Service()
+export class SummarizeStep {
   @Inject(SummaryHarness)
   private readonly harness!: SummaryHarness;
 
@@ -63,8 +63,8 @@ export class SummarizeStep extends FlowStepBase {
 ```
 
 ```ts title="PrintStep.ts"
-@FlowStep({ name: "print", description: "Prints the summary." })
-export class PrintStep extends FlowStepBase {
+@Service()
+export class PrintStep {
   @Inject(KitNames.IO)
   private readonly io!: KitInstances[KitNames.IO];
 
@@ -77,10 +77,11 @@ export class PrintStep extends FlowStepBase {
 ```
 
 - **Omit the return type on `execute`:** TypeScript infers the returned object shape automatically (for linear chains, `After<typeof PreviousStep>` also threads state forward). Return `{}` when adding nothing.
+- **Inline steps (`.step(name, fn)`):** Simple steps can also be passed directly inline to `FlowBuilder.step("summarize", (state, context) => ...)` without creating a class.
 - **Prefer narrow `*Needs` interfaces with `flow()`:** Declaring only the fields a step reads keeps steps decoupled across conditional branches and reusable fragments.
 - **No field collisions:** Returning a key already in `state` is rejected at compile time (unless scoped under `{ as: "key" }`).
-- **Early exit:** `return this.end(result)` skips remaining steps and `finish()`, returning `result` immediately.
-- **Accessors:** `this.run` gives the active `Run`; `this.command` gives the `CommandCall` (throws outside a CLI command).
+- **Early exit:** `return context.end(result)` skips remaining steps and `finish()`, returning `result` immediately.
+- **Accessors:** `context.run` gives the active `Run`; `context.command` gives the `CommandCall` (throws outside a CLI command).
 
 ## 2. Branching flows (`flow`, `fragment`, `FlowWorkflowBase`)
 
@@ -154,7 +155,7 @@ export class SummarizeCommand extends FlowWorkflowBase<ReturnType<typeof summari
 
 | Method / Helper | Behavior |
 | --- | --- |
-| `.step(Part, { input?, as? })` | Appends a `@FlowStep` or nested `@Workflow`; optionally adapts inputs or scopes output under `as`. |
+| `.step(Part, { input?, as? })` / `.step(name, fn)` | Appends a `@Service()` step class, nested `@Workflow` (with optional `{ input?, as? }`), or an inline `(state, context) => ...` callback. |
 | `.derive(name, fn)` | Runs a sync/async pure transform and merges returned fields into state (rejects collisions). |
 | `.when(name, pred, build)` / `.when(cond, build)` | Runs `build` when predicate holds; added fields become optional afterward. |
 | `.whenHas(key \| keys, build)` | Runs `build` when `key` (or every key in tuple) is defined, narrowing those keys inside. |
@@ -178,7 +179,7 @@ import { FlowTree } from "@kerpetensh/harness-kit";
 
 const tree = new FlowTree(SummarizeCommand);
 
-tree.places();   // Every registered @FlowStep / nested @Workflow with its nested branch path
+tree.places();   // Every registered step / nested @Workflow with its nested branch path
 tree.print();    // Human-readable ASCII tree
 tree.mermaid();  // Mermaid flowchart TD diagram
 ```
@@ -192,9 +193,9 @@ tree.mermaid();  // Mermaid flowchart TD diagram
 | `StepNeedsOnEveryPath<Part, Keys>` | A step requires an optional field that was only added on a conditional path; narrow first. |
 | `StepNeedsOtherType<Part, Keys>` | A field is present in `State` with an incompatible type. |
 | `StepAddsDuplicateKeys<Part, Keys>` | A step or nested workflow adds keys already present in `State`; scope with `{ as }`. |
-| `StepAlwaysEndsUseEnd<Part>` | A step whose `execute` always calls `this.end(...)` must be attached via `.end()` or `.endWhen()`. |
-| `StepEndResultMismatch<Part, Expected>` | Early `this.end(...)` returns a type incompatible with the flow's `Result`. |
-| `EndStepDoesNotAlwaysEnd<Part>` | A step passed to `.end(Step)` does not always return `this.end(...)`. |
+| `StepAlwaysEndsUseEnd<Part>` | A step whose `execute` always calls `context.end(...)` must be attached via `.end()` or `.endWhen()`. |
+| `StepEndResultMismatch<Part, Expected>` | Early `context.end(...)` returns a type incompatible with the flow's `Result`. |
+| `EndStepDoesNotAlwaysEnd<Part>` | A step passed to `.end(Step)` does not always return `context.end(...)`. |
 | `DeriveAddsDuplicateKeys<Keys>` | `.derive(...)` returned a key already present in `State`. |
 | `KeyAlreadyInState<Key>` | `{ as }` on `.step`, `.use`, `.loop`, or `.forEach` collides with an existing key. |
 | `ConditionMissingFields<Name, Keys>` / `ConditionNeedsOnEveryPath` / `ConditionNeedsOtherType` | A reusable `condition(...)` requires missing, unnarrowed, or mismatched fields. |
@@ -232,7 +233,7 @@ export class SummarizeCommand extends WorkflowBase<SummarizeInput, After<typeof 
     return { path, model };
   }
 
-  protected finish(): number {
+  protected override finish(): number {
     return ExitCode.OK;
   }
 
@@ -253,7 +254,7 @@ export class SummarizeCommand extends WorkflowBase<SummarizeInput, After<typeof 
 | --- | --- |
 | `FlowStepNeedsMore<Step, Keys>` | A step requires fields missing from `Input` and earlier steps. |
 | `FlowStepAddsTwice<Step, Keys>` | A step adds a key already present in `state`. |
-| `FlowStepEndsWithOtherResult<Step>` | `this.end(...)` does not match the workflow's `Result`. |
+| `FlowStepEndsWithOtherResult<Step>` | `context.end(...)` does not match the workflow's `Result`. |
 | `NoStepAdds<MissingKeys>` | Declared `State` on `WorkflowBase` requires keys no step produced. |
 | `StepsNeedTupleType` | `steps` widened to `PartClass[]` instead of a tuple (`as const`). |
 
@@ -261,16 +262,17 @@ When `workflow.run(input)` runs:
 1. Opens a new `Run` (resolving `grant(input)` via `group(input)`) or joins the active `Run`.
 2. Checks `grant` against reached harnesses (`PermissionGroupError` if missing).
 3. Calls `admit(input, grant, gaps)`.
-4. Joins `input` keys into `@RunValue` values.
-5. Builds reached `@OnFlowStart` run components and runs `"run"` / `"workflow"` hooks.
-6. Executes the step list or AST nodes (`run.prepare(step)`, `step.execute(state)`) until completion or early `WorkflowEnd`.
+4. Joins `input` keys into the `Run`'s values (read via `@Use(runKey)` or `run.get(runKey)`).
+5. Makes the workflow's own `@Use` fields ready, so inline steps can read them.
+6. Executes the step list or AST nodes (`run.prepare(step)`, `step.execute(state, context)`) until completion or early `WorkflowEnd`. A run component is built, and its `@OnStart()` hook awaited, the first time a step or tool that takes it is made ready, not before the first step.
 7. Calls `finish(finalState)`.
 
 Any error in steps 1–7 goes to `rescue(error, partialState)` (which rethrows by default).
 
 | Hook | Purpose |
 | --- | --- |
-| `finish(state)` | **Required** on `WorkflowBase` (implemented automatically by `FlowWorkflowBase`). |
+| `define()` | Optional method on `FlowWorkflowBase` to declare `flow()` directly on the workflow class instead of `@Workflow({ flow })`. |
+| `finish(state)` | Returns final `Result` on `WorkflowBase` (defaults to identity; implemented automatically by `FlowWorkflowBase`). |
 | `commandInput(args)` | **Required for CLI.** Maps `CommandArgs` to `Input`. |
 | `group(input)` | Selects permission group name (`undefined` → `"all"`). |
 | `grant(input)` | Low-level override to return a custom `PermissionGrant`. |
@@ -279,7 +281,7 @@ Any error in steps 1–7 goes to `rescue(error, partialState)` (which rethrows b
 
 </details>
 
-## 4. Commands and the CLI (`@CLI`, `CliBase`, `ExitCode`)
+## 4. Commands and the CLI (`createCli`, `ExitCode`)
 
 Arguments parse via `parseArgs` with `strict: true, allowPositionals: false` (after consuming an optional leading `action` word). Use `oneOf` for mutually exclusive flags:
 
@@ -292,17 +294,14 @@ command: {
 }
 ```
 
-Bind commands on `@CLI` and run via `cli.run(argv)`:
-
-```ts title="NotesCli.ts"
-@CLI({ name: "notes", version: "0.1.0", commands: [SummarizeCommand] })
-export class NotesCli extends CliBase {}
-```
+Bind `@Workflow` commands or plain `{ name, description, run }` command objects with `createCli(...)` and run via `cli.run(argv)`:
 
 ```ts title="notes.ts"
+import { createCli, ExitCode, HarnessApplication } from "@kerpetensh/harness-kit";
+
 async function main(argv: readonly string[]): Promise<number> {
   const app = await HarnessApplication.create({
-    components: [NotesCli, SummarizeCommand, ModelStep, SummarizeStep, PrintStep, SummaryHarness, ReadLinesTool, TextFile],
+    entries: [SummarizeCommand],
     instances: { "notes:env": process.env },
   });
 
@@ -315,7 +314,14 @@ async function main(argv: readonly string[]): Promise<number> {
   }
 
   try {
-    return await (await app.resolve(NotesCli)).run(argv);
+    const cli = await createCli({
+      name: "notes",
+      version: "0.1.0",
+      app,
+      commands: [SummarizeCommand],
+    });
+
+    return await cli.run(argv);
   } finally {
     await app.stop();
   }
@@ -333,7 +339,7 @@ process.exit(await main(process.argv.slice(2)));
 | `--help`, `-h`, `help`, `--version`, `-v` | `0` | Usage or version on `io.out` |
 | Empty `argv` | `2` | Usage on `io.out` |
 | Unknown command, invalid flags, or `UsageError` | `2` | Error + usage on `io.err` |
-| Normal completion / `this.end` / `rescue` | Command decides | From `finish`, `this.end`, or `rescue` |
+| Normal completion / `context.end` / `rescue` | Command decides | From `finish`, `context.end`, or `rescue` |
 
 Uncaught errors not handled by `rescue` propagate out of `cli.run(argv)`.
 

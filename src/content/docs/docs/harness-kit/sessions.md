@@ -6,7 +6,7 @@ description: "Collect structured outputs via Notebook and runWithNotes, run sequ
 Use `Notebook` to collect findings incrementally, `Assignment`s to process sequential tasks in one prompt-cached session, and `contextWindow` to compact long loops automatically.
 
 :::note[Release status]
-`Notebook` and `runWithNotes()` shipped in `0.6.0`. `assignments` and automatic compaction (`contextWindow`, `compaction`, `ContextGauge`, `SessionCompactor`) live on `master` for the next release after `0.7.0`.
+`Notebook` and `runWithNotes()` shipped in `0.6.0`; `assignments` and automatic compaction (`contextWindow`, `compaction`, `ContextGauge`, `SessionCompactor`) in `0.8.0`.
 :::
 
 ## Choosing a pattern
@@ -44,8 +44,8 @@ export class ReviewHarness extends HarnessBase<string, never> {
 ```ts title="ReviewStep.ts"
 const findingSchema = z.strictObject({ line: z.int().min(1), title: z.string().min(1) });
 
-@FlowStep({ name: "review", description: "Collects findings into a notebook." })
-export class ReviewStep extends FlowStepBase {
+@Service()
+export class ReviewStep {
   @Inject(ReviewHarness)
   private readonly harness!: ReviewHarness;
 

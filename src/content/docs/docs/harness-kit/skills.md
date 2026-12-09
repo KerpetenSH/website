@@ -71,14 +71,14 @@ export class FolderSkills implements SkillSource {
 
 ## 2. Wire skills into a harness
 
-Store `SkillLibrary` in a `scope: "run"` capability, call `open()` in `@OnFlowStart`, expose `readText` through a `@Tool`, and wrap `library.catalog().text` inside `ContextBase.dataBlock(...)`.
+Store `SkillLibrary` in a `scope: "run"` capability, call `open()` in `@OnStart()`, expose `readText` through a `@Tool`, and wrap `library.catalog().text` inside `DataFence.block(...)`.
 
 ```ts title="Skills.ts"
 @Capability({ name: "skills", description: "Reads the skills of the run.", permission: "skills:read", scope: "run" })
-export class Skills extends CapabilityBase {
+export class Skills {
   public readonly library = new SkillLibrary({ sources: [new FolderSkills("skills")] });
 
-  @OnFlowStart({ type: "run" })
+  @OnStart()
   public async open(): Promise<void> {
     await this.library.open();
   }

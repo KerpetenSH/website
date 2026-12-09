@@ -10,8 +10,8 @@ Use `HarnessPool<Job, Result>` to fan out independent jobs concurrently with bou
 ## Example
 
 ```ts title="ReviewPartsStep.ts"
-@FlowStep({ name: "review-parts", description: "Reviews all diff parts in parallel." })
-export class ReviewPartsStep extends FlowStepBase {
+@Service()
+export class ReviewPartsStep {
   @Inject(ReviewHarness)
   private readonly harness!: ReviewHarness;
 
