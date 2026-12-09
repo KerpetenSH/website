@@ -17,7 +17,7 @@ Kit decorators (`@Capability`, `@Tool`, `@Harness`, `@Workflow`) already registe
 | Service / Flow step | `@Service()` / `@Service(name)` (`@asenajs/ioc`) | *(none)* | Class name or `<name>` | Program |
 | Run service | `@Service({ name?, scope: Scope.PROTOTYPE })` (`@asenajs/ioc`) | *(none)* | Class name or `<name>` | Run |
 | Tool | `@Tool({ name?, description, input })` | *(none)* (`execute`) | `tool:<name>` | Program |
-| Harness | `@Harness({ name?, tools, permissions? })` | `HarnessBase` | `harness:<name>` | Program |
+| Harness | `@Harness({ name?, tools, permissions?, output?, finalizeRequest? })` | `HarnessBase` | `harness:<name>` | Program |
 | Workflow | `@Workflow({ name?, description, steps \| flow?, command? })` | `WorkflowBase` / `FlowWorkflowBase` | `workflow:<name>` | Program |
 
 When `name` is omitted:
@@ -71,7 +71,7 @@ Pass non-component values (`process.env`, clocks, config objects) via `instances
 
 ```ts
 const app = await HarnessApplication.create({
-  components: [/* ... */],
+  entries: [SummarizeCommand],
   instances: { "notes:env": process.env },
 });
 ```

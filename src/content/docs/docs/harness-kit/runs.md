@@ -74,7 +74,7 @@ Permissions restrict which capabilities a model's tools may access during a run.
 
 ```ts title="app.ts"
 const app = await HarnessApplication.create({
-  components: [TextFile, WebSearch, LookupTool, AnswerHarness, AnswerStep, AnswerWorkflow],
+  entries: [AnswerWorkflow],
   permissionGroups: new PermissionGroupSet({
     offline: ["files:read"],
     online: ["files:read", "web:search"],
@@ -87,7 +87,7 @@ const app = await HarnessApplication.create({
 Override `group(input)` on `WorkflowBase` to pick a group per run, and `admit()` to inspect skipped optional capabilities:
 
 ```ts title="AnswerWorkflow.ts"
-@Workflow({ name: "answer", description: "Answers a question about a file.", steps: [AnswerStep] })
+@Workflow({ description: "Answers a question about a file.", steps: [AnswerStep] })
 export class AnswerWorkflow extends WorkflowBase<AnswerInput, After<typeof AnswerStep>, string> {
   protected override group(input: AnswerInput): string | undefined {
     return input.group; // undefined → "all"
@@ -99,7 +99,7 @@ export class AnswerWorkflow extends WorkflowBase<AnswerInput, After<typeof Answe
     }
   }
 
-  protected finish(state: After<typeof AnswerStep>): string {
+  protected override finish(state: After<typeof AnswerStep>): string {
     return state.answer;
   }
 }

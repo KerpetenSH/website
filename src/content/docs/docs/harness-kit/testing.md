@@ -167,23 +167,25 @@ export class FixedFile extends TextFile {
 <details>
 <summary>Testing run components and flow steps in isolation (run.ready / run.prepare)</summary>
 
-Build the application from the [quickstart](/docs/harness-kit/first-program/)'s `SummaryWorkflow`, which reaches `SummaryStep`, and pass `container: app.container` and `values` to `Run`:
+Build the application from [Workflows, commands and the CLI](/docs/harness-kit/workflows/)'s `SummarizeCommand`, which reaches `SummarizeStep`, and pass `container: app.container` and `values` to `Run`:
 
 ```ts
+import { override, PermissionGroupSet, Run, RunScope, StepContext } from "@kerpetensh/harness-kit";
+
 const app = await HarnessApplication.create({
-  entries: [SummaryWorkflow],
+  entries: [SummarizeCommand],
   overrides: [override(TextFile, { lines: async () => ["one", "two"] })],
 });
 
 const run = new Run(everything, { container: app.container, test: true, values: { path: "unused.txt" } });
 const file = await run.ready(TextFile);
 
-const step = await app.resolve(SummaryStep);
+const step = await app.resolve(SummarizeStep);
 await run.prepare(step);
-const added = await RunScope.enter(run, () => step.execute({ path: "unused.txt", llm, log }));
+const added = await RunScope.enter(run, () =>
+  step.execute({ path: "unused.txt", llm, log }, new StepContext("SummarizeStep", run)),
+);
 ```
-
-A step whose `execute` takes a context gets one as its second argument: `new StepContext("step-name", run)`.
 
 </details>
 

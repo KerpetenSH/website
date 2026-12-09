@@ -74,7 +74,10 @@ export class FolderSkills implements SkillSource {
 Store `SkillLibrary` in a `scope: "run"` capability, call `open()` in `@OnStart()`, expose `readText` through a `@Tool`, and wrap `library.catalog().text` inside `DataFence.block(...)`.
 
 ```ts title="Skills.ts"
-@Capability({ name: "skills", description: "Reads the skills of the run.", permission: "skills:read", scope: "run" })
+import { OnStart } from "@asenajs/ioc";
+import { Capability, SkillLibrary } from "@kerpetensh/harness-kit";
+
+@Capability({ description: "Reads the skills of the run.", permission: "skills:read", scope: "run" })
 export class Skills {
   public readonly library = new SkillLibrary({ sources: [new FolderSkills("skills")] });
 
@@ -87,7 +90,6 @@ export class Skills {
 
 ```ts title="ReadSkillTool.ts"
 @Tool({
-  name: "read_skill",
   description: "Returns a file of a skill from the skill list. Without `file` it returns SKILL.md.",
   input: readSkillInput,
 })
