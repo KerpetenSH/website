@@ -1,0 +1,387 @@
+---
+import { BENCHMARK_META, HARNESS_RESULTS } from "../data/benchmarks.ts";
+import { BENCHMARKS_URL, BENCHMARK_SOURCE_URL } from "../navigation.ts";
+
+const maxF2 = 60;
+const maxCostPerGold = 1.1;
+
+const proofTiles = [
+  {
+    value: "49.7",
+    label: "F2 score",
+    note: "+8.0 over Kodus heavy (41.7) and +14.6 over balanced (35.1). Best Claude result across all 28 leaderboard entries.",
+  },
+  {
+    value: "91.9%",
+    label: "Prompt cache hit rate",
+    note: "24.73M of 26.90M input tokens served from cache, vs 64.1% on Kodus balanced and 46.7% on Kodus heavy.",
+  },
+  {
+    value: "$0.23",
+    label: "Per gold defect found",
+    note: "$24.43 total across 30 PRs (3.8× cheaper than Kodus heavy at $93.00 and $1.04 per defect).",
+  },
+];
+---
+
+<section class="act wrap" aria-labelledby="benchmark-heading">
+  <div class="act-head">
+    <p class="bench-eyebrow">
+      <span class="chip chip-mark">Benchmark · {BENCHMARK_META.model} · {BENCHMARK_META.prCount} PRs</span>
+    </p>
+    <h2 id="benchmark-heading">Best open source code review tool</h2>
+    <p>
+      Tested with the same model ({BENCHMARK_META.model}) on {BENCHMARK_META.prCount} merged pull requests and{" "}
+      {BENCHMARK_META.goldensTotal} gold defects. With a 91.9% prompt cache hit rate, Kerpeten finds more real issues
+      than Kodus while staying dramatically cheaper.
+    </p>
+  </div>
+
+  <div class="bench-grid">
+    <div class="bench-panel">
+      <div class="bench-panel-head">
+        <span>{BENCHMARK_META.benchmarkName} (v3)</span>
+        <span>{BENCHMARK_META.model} · same model</span>
+      </div>
+
+      <div class="bench-bars" role="list" aria-label="F2 score comparison">
+        {
+          HARNESS_RESULTS.map((row) => {
+            const width = Math.round((row.f2 / maxF2) * 1000) / 10;
+
+            return (
+              <div class:list={["bench-row", { "bench-row-lead": row.highlight }]} role="listitem">
+                <div class="bench-row-top">
+                  <span class="bench-row-name">{row.name}</span>
+                  <span class="bench-row-f2">
+                    <span class="bench-row-metric-tag">F2</span> {row.f2.toFixed(1)}
+                  </span>
+                </div>
+                <div class="bench-track" aria-hidden="true">
+                  <div class="bench-fill" style={`width:${width}%`} />
+                </div>
+                <p class="bench-row-meta">
+                  <span>{row.matched}/{row.goldens} gold</span>
+                  <span>{row.recall.toFixed(1)}% recall</span>
+                  <span>{row.precision.toFixed(1)}% precision</span>
+                  <span>{row.cacheHitRate.toFixed(1)}% cache</span>
+                  <span>${row.costUsd.toFixed(2)}</span>
+                </p>
+              </div>
+            );
+          })
+        }
+      </div>
+
+      <div class="bench-subgrid">
+        <div class="bench-mini">
+          <p class="bench-mini-title">Prompt cache hit rate</p>
+          {
+            HARNESS_RESULTS.map((row) => (
+              <div class:list={["bench-mini-row", { "bench-mini-lead": row.highlight }]}>
+                <span class="bench-mini-name">{row.name}</span>
+                <span class="bench-mini-track" aria-hidden="true">
+                  <span class="bench-mini-fill" style={`width:${row.cacheHitRate}%`} />
+                </span>
+                <span class="bench-mini-val">{row.cacheHitRate.toFixed(1)}%</span>
+              </div>
+            ))
+          }
+        </div>
+
+        <div class="bench-mini">
+          <p class="bench-mini-title">Cost per gold defect (lower is better)</p>
+          {
+            HARNESS_RESULTS.map((row) => {
+              const width = Math.round((row.costPerGoldUsd / maxCostPerGold) * 1000) / 10;
+
+              return (
+                <div class:list={["bench-mini-row", { "bench-mini-lead": row.highlight }]}>
+                  <span class="bench-mini-name">{row.name}</span>
+                  <span class="bench-mini-track" aria-hidden="true">
+                    <span class="bench-mini-fill" style={`width:${width}%`} />
+                  </span>
+                  <span class="bench-mini-val">${row.costPerGoldUsd.toFixed(2)}</span>
+                </div>
+              );
+            })
+          }
+        </div>
+      </div>
+    </div>
+
+    <ul class="bench-metrics">
+      {
+        proofTiles.map((tile) => (
+          <li class="bench-tile">
+            <p class="bench-tile-value">{tile.value}</p>
+            <h3>{tile.label}</h3>
+            <p class="bench-tile-note">{tile.note}</p>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+
+  <div class="bench-foot">
+    <p class="hero-links">
+      <a class="button" href={BENCHMARKS_URL}>Read the full benchmark</a>
+      <a class="plain" href={BENCHMARK_SOURCE_URL}>kodustech/codereviewbench</a>
+    </p>
+    <p class="caption">
+      Single run on {BENCHMARK_META.methodology} (cal.com, Discourse, Grafana, Keycloak, Sentry); matched under the
+      leaderboard rule. See <a href={BENCHMARKS_URL}>Benchmarks</a> for all 30 PRs, token costs and caveats.
+    </p>
+  </div>
+</section>
+
+<style>
+  .bench-eyebrow {
+    font-family: var(--k-font-mono);
+    font-size: 0.78rem;
+  }
+
+  .bench-grid {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .bench-panel {
+    display: grid;
+    align-content: start;
+    gap: 1.25rem;
+    padding: 1.35rem 1.5rem;
+    border: 1px solid var(--k-line);
+    border-top: 2px solid var(--k-mark-fill);
+    border-radius: 10px;
+    background:
+      radial-gradient(24rem 12rem at 92% 0%, var(--k-glow), transparent 72%),
+      var(--k-code-bg);
+  }
+
+  .bench-panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.4rem 1rem;
+    padding-bottom: 0.85rem;
+    border-bottom: 1px solid var(--k-line);
+    color: var(--k-code-muted);
+    font-family: var(--k-font-mono);
+    font-size: 0.78rem;
+  }
+
+  .bench-bars {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .bench-row {
+    display: grid;
+    gap: 0.4rem;
+    padding: 0.85rem 0.95rem;
+    border: 1px solid var(--k-line);
+    border-radius: 7px;
+    background: var(--k-bg);
+  }
+
+  .bench-row-lead {
+    border-color: var(--k-mark-fill);
+    box-shadow: 0 0 0 1px var(--k-glow);
+  }
+
+  .bench-row-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .bench-row-name {
+    font-weight: 650;
+    font-size: 1rem;
+    letter-spacing: -0.01em;
+  }
+
+  .bench-row-f2 {
+    font-family: var(--k-font-mono);
+    font-size: 1.05rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .bench-row-lead .bench-row-f2 {
+    color: var(--k-mark-fill);
+  }
+
+  .bench-row-metric-tag {
+    color: var(--k-code-muted);
+    font-size: 0.75rem;
+    font-weight: 400;
+  }
+
+  .bench-track {
+    height: 0.55rem;
+    border-radius: 3px;
+    background: var(--k-line);
+    overflow: hidden;
+  }
+
+  .bench-fill {
+    height: 100%;
+    border-radius: 3px;
+    background: var(--k-muted);
+    opacity: 0.55;
+  }
+
+  .bench-row-lead .bench-fill {
+    background: var(--k-mark-fill);
+    opacity: 1;
+  }
+
+  .bench-row-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.9rem;
+    color: var(--k-muted);
+    font-family: var(--k-font-mono);
+    font-size: 0.76rem;
+  }
+
+  .bench-row-lead .bench-row-meta {
+    color: var(--k-text);
+  }
+
+  .bench-subgrid {
+    display: grid;
+    gap: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--k-line);
+  }
+
+  .bench-mini {
+    display: grid;
+    gap: 0.45rem;
+  }
+
+  .bench-mini-title {
+    color: var(--k-code-muted);
+    font-family: var(--k-font-mono);
+    font-size: 0.75rem;
+  }
+
+  .bench-mini-row {
+    display: grid;
+    grid-template-columns: 7.4rem minmax(0, 1fr) 3.6rem;
+    align-items: center;
+    gap: 0.65rem;
+    font-family: var(--k-font-mono);
+    font-size: 0.76rem;
+    color: var(--k-muted);
+  }
+
+  .bench-mini-lead {
+    color: var(--k-text);
+    font-weight: 700;
+  }
+
+  .bench-mini-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bench-mini-track {
+    height: 0.36rem;
+    border-radius: 2px;
+    background: var(--k-line);
+    overflow: hidden;
+  }
+
+  .bench-mini-fill {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--k-muted);
+    opacity: 0.5;
+  }
+
+  .bench-mini-lead .bench-mini-fill {
+    background: var(--k-mark-fill);
+    opacity: 1;
+  }
+
+  .bench-mini-val {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .bench-metrics {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .bench-tile {
+    display: grid;
+    align-content: start;
+    gap: 0.35rem;
+    padding: 1.2rem 1.35rem;
+    border: 1px solid var(--k-line);
+    border-radius: 10px;
+    background: var(--k-code-bg);
+  }
+
+  .bench-tile-value {
+    color: var(--k-mark-fill);
+    font-family: var(--k-font-mono);
+    font-size: clamp(1.75rem, 1.4rem + 1vw, 2.25rem);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .bench-tile h3 {
+    font-size: 1.08rem;
+    font-weight: 650;
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+  }
+
+  .bench-tile-note {
+    color: var(--k-muted);
+    font-size: 0.94rem;
+    line-height: 1.45;
+  }
+
+  .bench-foot {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .bench-foot .caption {
+    margin-top: 0.25rem;
+  }
+
+  @media (min-width: 46rem) {
+    .bench-subgrid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.25rem;
+    }
+
+    .bench-metrics {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 62rem) {
+    .bench-grid {
+      grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+      align-items: stretch;
+    }
+
+    .bench-metrics {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

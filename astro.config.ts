@@ -1,7 +1,7 @@
 import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
 import starlightLinksValidator from "starlight-links-validator";
-import { DOC_SECTIONS, KERPETEN_URL, NPM_URL, SITE_URL } from "./src/navigation.ts";
+import { BENCHMARKS_URL, DOC_SECTIONS, KERPETEN_URL, NPM_URL, SITE_URL } from "./src/navigation.ts";
 
 export default defineConfig({
   site: SITE_URL,
@@ -16,12 +16,15 @@ export default defineConfig({
         { icon: "github", label: "GitHub", href: KERPETEN_URL },
         { icon: "npm", label: "npm", href: NPM_URL },
       ],
-      sidebar: DOC_SECTIONS.map((section) => ({
-        label: section.label,
-        items: section.pages.map((slug) =>
-          section.soon === true ? { slug, badge: { text: "soon", variant: "default" as const } } : slug,
-        ),
-      })),
+      sidebar: [
+        ...DOC_SECTIONS.map((section) => ({
+          label: section.label,
+          items: section.pages.map((slug) =>
+            section.soon === true ? { slug, badge: { text: "soon", variant: "default" as const } } : slug,
+          ),
+        })),
+        { label: "Benchmarks", link: BENCHMARKS_URL },
+      ],
       editLink: { baseUrl: "https://github.com/KerpetenSH/website/edit/master/" },
       lastUpdated: true,
       customCss: [

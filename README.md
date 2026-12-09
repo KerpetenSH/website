@@ -21,7 +21,8 @@ bun run dev
 
 | Address | File |
 | --- | --- |
-| `/` | `src/pages/index.astro`, the start page; its background is `src/components/CodeField.astro`, its three pictures are `ReviewFlow.astro` (how a review runs), `PipelineRuns.astro` (three runs of a pipeline) and `FeatureGrid.astro` in the same folder, and `SetupSteps.astro` shows the three steps of a pipeline setup |
+| `/` | `src/pages/index.astro`, the start page; its background is `src/components/CodeField.astro`, its visuals are `BenchmarkSpotlight.astro` (benchmark comparison), `ReviewFlow.astro` (how a review runs), `PipelineRuns.astro` (three runs of a pipeline) and `FeatureGrid.astro` in the same folder, and `SetupSteps.astro` shows the three steps of a pipeline setup |
+| `/benchmarks/` | `src/pages/benchmarks.astro`, the benchmark report and 30-PR breakdown backed by `src/data/benchmarks.ts` and `src/styles/benchmarks.css` |
 | `/docs/` | `src/content/docs/docs/index.md`, the Getting started page |
 | `/docs/<name>/` | `src/content/docs/docs/<name>.md`, or `<name>/index.md` |
 | `/llms.txt`, `/llms-full.txt`, `/raw/...` | Written by `scripts/generate-llms.ts` before every build; not in git |

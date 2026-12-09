@@ -1,0 +1,607 @@
+---
+import CopyButton from "../components/CopyButton.astro";
+import {
+  BENCHMARK_META,
+  HARNESS_RESULTS,
+  JUDGE_AUDIT,
+  PR_CASES,
+  REPO_BREAKDOWN,
+  SEVERITY_BREAKDOWN,
+  UNMATCHED_AUDIT,
+} from "../data/benchmarks.ts";
+import { docLink } from "../doc-links.ts";
+import Page from "../layouts/Page.astro";
+import { BENCHMARK_SOURCE_URL } from "../navigation.ts";
+import "../styles/benchmarks.css";
+
+const gettingStarted = await docLink("docs");
+const install = "npm install -g kerpeten";
+
+const maxF2 = 60;
+const maxCost = 100;
+const maxInputMillions = 30;
+
+const repos = ["All", "cal.com", "Discourse", "Grafana", "Keycloak", "Sentry"] as const;
+
+const qualityMetrics = [
+  { label: "F2 score (ranking metric)", key: "f2" as const, max: maxF2, suffix: "" },
+  { label: "Recall (% of 236 gold defects)", key: "recall" as const, max: 100, suffix: "%" },
+  { label: "Precision (% of comments matched)", key: "precision" as const, max: 100, suffix: "%" },
+];
+
+const kpis = [
+  {
+    value: "49.7",
+    label: "F2 score",
+    note: "Best Claude entry on the 28-entry leaderboard (+8.0 over Kodus heavy, +14.6 over balanced).",
+    lead: true,
+  },
+  {
+    value: "91.9%",
+    label: "Prompt cache hit rate",
+    note: "24.73M of 26.90M input tokens served from cache, keeping cost near balanced.",
+    lead: true,
+  },
+  {
+    value: "$24.43",
+    label: "Total list cost ($0.23 / gold)",
+    note: "3.8× cheaper than Kodus heavy ($93.00 total, $1.04 per gold defect found).",
+    lead: false,
+  },
+  {
+    value: "108 / 236",
+    label: "Gold defects found",
+    note: "45.8% recall at 75.5% precision — more defects than both balanced (73) and heavy (89).",
+    lead: false,
+  },
+];
+---
+
+<Page
+  title="Benchmarks | Kerpeten"
+  description="Kerpeten 0.12.0 benchmarked against Kodus on 30 real pull requests with Claude Opus 5.5: 49.7 F2, 91.9% prompt cache hit rate, and $0.23 per defect found."
+>
+  <section class="bench-hero wrap">
+    <p class="bench-eyebrow">
+      <span class="chip chip-mark">{BENCHMARK_META.benchmarkName} · {BENCHMARK_META.methodology}</span>
+    </p>
+    <h1>Benchmarks</h1>
+    <p class="bench-lead">
+      Measured apples-to-apples against Kodus on the same {BENCHMARK_META.prCount} merged pull requests ({
+        BENCHMARK_META.goldensTotal
+      } gold defects) using <strong>{BENCHMARK_META.model}</strong> at vendor-default reasoning. With a 91.9% prompt
+      cache hit rate, Kerpeten finds more real bugs at a quarter of Kodus heavy's cost.
+    </p>
+
+    <ul class="kpi-grid">
+      {
+        kpis.map((kpi) => (
+          <li class:list={["kpi-card", { "kpi-card-lead": kpi.lead }]}>
+            <p class="kpi-value">{kpi.value}</p>
+            <p class="kpi-label">{kpi.label}</p>
+            <p class="kpi-note">{kpi.note}</p>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <section class="bench-section wrap" aria-labelledby="head-to-head-heading">
+    <div class="bench-section-head">
+      <h2 id="head-to-head-heading">Head-to-head with {BENCHMARK_META.model}</h2>
+      <p>
+        Every run used the exact same model ({BENCHMARK_META.model}) across cal.com, Discourse, Grafana, Keycloak and
+        Sentry. No effort or reasoning overrides were set.
+      </p>
+    </div>
+
+    <div class="two-col">
+      <div class="chart-card">
+        <h3>Quality comparison</h3>
+        <p class="chart-sub">Leaderboard ranks by F2 = 5·P·R / (4·P + R), weighting recall twice precision.</p>
+        <div class="metric-groups">
+          {
+            qualityMetrics.map((metric) => (
+              <div class="metric-group">
+                <p class="metric-group-title">{metric.label}</p>
+                {HARNESS_RESULTS.map((row) => {
+                  const val = row[metric.key];
+                  const width = Math.round((val / metric.max) * 1000) / 10;
+
+                  return (
+                    <div class:list={["bar-row", { "bar-row-lead": row.highlight }]}>
+                      <span class="bar-label">{row.name}</span>
+                      <span class="bar-track" aria-hidden="true">
+                        <span class="bar-fill" style={`width:${width}%`} />
+                      </span>
+                      <span class="bar-val">
+                        {val.toFixed(1)}
+                        {metric.suffix}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ))
+          }
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <h3>Cost &amp; input token caching</h3>
+        <p class="chart-sub">List prices from Kodus pricing.json across all 30 PRs.</p>
+        <div class="metric-groups">
+          <div class="metric-group">
+            <p class="metric-group-title">Total list price (USD, lower is better)</p>
+            {
+              HARNESS_RESULTS.map((row) => {
+                const width = Math.round((row.costUsd / maxCost) * 1000) / 10;
+
+                return (
+                  <div class:list={["bar-row", { "bar-row-lead": row.highlight }]}>
+                    <span class="bar-label">{row.name}</span>
+                    <span class="bar-track" aria-hidden="true">
+                      <span class="bar-fill" style={`width:${width}%`} />
+                    </span>
+                    <span class="bar-val">${row.costUsd.toFixed(2)}</span>
+                  </div>
+                );
+              })
+            }
+          </div>
+
+          <div class="metric-group">
+            <p class="metric-group-title">Input tokens by cache status (millions)</p>
+            <p class="stack-legend">
+              <span><i class="swatch swatch-read" aria-hidden="true"></i>Cache read ($0.20/1M)</span>
+              <span><i class="swatch swatch-write" aria-hidden="true"></i>Cache write ($5.00/1M)</span>
+              <span><i class="swatch swatch-uncached" aria-hidden="true"></i>Uncached ($4.00/1M)</span>
+            </p>
+            {
+              HARNESS_RESULTS.map((row) => {
+                const uncached = Math.max(0, row.inputMillions - row.cacheReadMillions - row.cacheWriteMillions);
+                const readPct = (row.cacheReadMillions / maxInputMillions) * 100;
+                const writePct = (row.cacheWriteMillions / maxInputMillions) * 100;
+                const uncachedPct = (uncached / maxInputMillions) * 100;
+
+                return (
+                  <div class:list={["bar-row", { "bar-row-lead": row.highlight }]}>
+                    <span class="bar-label">{row.name}</span>
+                    <span class="stack-track" aria-hidden="true">
+                      <span class="stack-seg-read" style={`width:${readPct.toFixed(1)}%`} />
+                      <span class="stack-seg-write" style={`width:${writePct.toFixed(1)}%`} />
+                      <span class="stack-seg-uncached" style={`width:${uncachedPct.toFixed(1)}%`} />
+                    </span>
+                    <span class="bar-val">{row.inputMillions.toFixed(1)}M</span>
+                  </div>
+                );
+              })
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="bench-table">
+        <thead>
+          <tr>
+            <th>Harness</th>
+            <th class="num">Gold found</th>
+            <th class="num">Recall</th>
+            <th class="num">Comments</th>
+            <th class="num">Precision</th>
+            <th class="num">F2</th>
+            <th class="num">Input tokens</th>
+            <th class="num">Cache hit</th>
+            <th class="num">List price</th>
+            <th class="num">Cost / gold</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            HARNESS_RESULTS.map((row) => (
+              <tr class:list={{ "row-lead": row.highlight }}>
+                <td>
+                  {row.name}
+                  <span class="sub-note">{row.config}</span>
+                </td>
+                <td class="num">
+                  {row.matched} / {row.goldens}
+                </td>
+                <td class="num">{row.recall.toFixed(1)}%</td>
+                <td class="num">{row.comments}</td>
+                <td class="num">{row.precision.toFixed(1)}%</td>
+                <td class="num">{row.f2.toFixed(1)}</td>
+                <td class="num">{row.inputMillions.toFixed(2)}M</td>
+                <td class="num">{row.cacheHitRate.toFixed(1)}%</td>
+                <td class="num">${row.costUsd.toFixed(2)}</td>
+                <td class="num">${row.costPerGoldUsd.toFixed(2)}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <ul class="takeaways">
+      <li>
+        <strong>PR-by-PR consistency:</strong> Kerpeten beat Kodus balanced on <strong>18 of 30 PRs</strong> (8 tied,
+        4 behind) and beat Kodus heavy on <strong>15 of 30 PRs</strong> (10 tied, 5 behind).
+      </li>
+      <li>
+        <strong>Complementary coverage:</strong> Kerpeten caught <strong>41 gold defects</strong> that Kodus heavy
+        missed; Kodus heavy caught 22 that Kerpeten missed.
+      </li>
+      <li>
+        <strong>Leaderboard standing:</strong> An F2 score of <strong>49.7</strong> would rank{" "}
+        <strong>#{BENCHMARK_META.leaderboardRank} out of {BENCHMARK_META.leaderboardEntries} entries</strong> on Kodus's
+        v3 leaderboard, ahead of the next best Claude entry ({BENCHMARK_META.bestKodusClaudeF2}) by 8.0 points.
+      </li>
+    </ul>
+  </section>
+
+  <section class="bench-section wrap" aria-labelledby="cache-heading">
+    <div class="bench-section-head">
+      <h2 id="cache-heading">Why 91.9% prompt caching makes Kerpeten cheaper and stronger</h2>
+      <p>
+        Kerpeten structures reviewer and judge prompts so static context and tool schemas stay prefix-cached across
+        turns. Calculated using Kodus's pricing formula and <code>pricing.json</code> rates for Opus 5.5 ($4.00/1M
+        input, $0.20/1M cache read, $5.00/1M cache write, $20.00/1M output).
+      </p>
+    </div>
+
+    <div class="table-wrap">
+      <table class="bench-table">
+        <thead>
+          <tr>
+            <th>Harness</th>
+            <th class="num">Total input</th>
+            <th class="num">Cache read</th>
+            <th class="num">Cache write</th>
+            <th class="num">Output</th>
+            <th class="num">Cache hit rate</th>
+            <th class="num">List price</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            HARNESS_RESULTS.map((row) => (
+              <tr class:list={{ "row-lead": row.highlight }}>
+                <td>{row.name}</td>
+                <td class="num">{row.inputMillions.toFixed(2)}M</td>
+                <td class="num">{row.cacheReadMillions.toFixed(2)}M</td>
+                <td class="num">{row.cacheWriteMillions.toFixed(2)}M</td>
+                <td class="num">{row.outputMillions.toFixed(2)}M</td>
+                <td class="num">{row.cacheHitRate.toFixed(1)}%</td>
+                <td class="num">${row.costUsd.toFixed(2)}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <ul class="takeaways">
+      <li>
+        <strong>3× more context at balanced pricing:</strong> Kerpeten reads nearly three times as many input tokens as
+        Kodus balanced (26.90M vs 9.12M) while keeping total cost almost identical ($24.43 vs $21.46), because 24.73M
+        tokens (91.9%) hit cache at $0.20/1M.
+      </li>
+      <li>
+        <strong>Why Kodus heavy costs 3.8× more:</strong> Kodus heavy reads a comparable input volume (28.38M) but writes
+        10.40M tokens to cache at $5.00/1M — spending <strong>$52.02 on cache writes alone</strong> with only a 46.7%
+        cache hit rate.
+      </li>
+      <li>
+        <strong>Throughput:</strong> All 30 reviews completed in {BENCHMARK_META.computeMinutes} compute minutes (avg{" "}
+        {BENCHMARK_META.avgMinutesPerPr} min/PR, ~{BENCHMARK_META.wallMinutes} minutes wall clock at 4× concurrency)
+        across {BENCHMARK_META.modelCalls} model calls with zero errors or warnings.
+      </li>
+    </ul>
+  </section>
+
+  <section class="bench-section wrap" aria-labelledby="breakdown-heading">
+    <div class="bench-section-head">
+      <h2 id="breakdown-heading">Breakdown by repository and severity</h2>
+      <p>Kerpeten leads both Kodus balanced and Kodus heavy across all five repositories in the suite.</p>
+    </div>
+
+    <div class="two-col">
+      <div class="table-wrap">
+        <table class="bench-table">
+          <thead>
+            <tr>
+              <th>Repository</th>
+              <th class="num">Gold</th>
+              <th class="num">Kerpeten</th>
+              <th class="num">Balanced</th>
+              <th class="num">Heavy</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              REPO_BREAKDOWN.map((row) => (
+                <tr>
+                  <td>{row.repo}</td>
+                  <td class="num">{row.goldens}</td>
+                  <td class="num win">
+                    {row.kerpetenMatched} / {row.kerpetenComments}
+                  </td>
+                  <td class="num">
+                    {row.balancedMatched} / {row.balancedComments}
+                  </td>
+                  <td class="num">
+                    {row.heavyMatched} / {row.heavyComments}
+                  </td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-wrap">
+        <table class="bench-table">
+          <thead>
+            <tr>
+              <th>Severity</th>
+              <th class="num">Gold</th>
+              <th class="num">Kerpeten</th>
+              <th class="num">Balanced</th>
+              <th class="num">Heavy</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              SEVERITY_BREAKDOWN.map((row) => (
+                <tr>
+                  <td>{row.severity}</td>
+                  <td class="num">{row.goldens}</td>
+                  <td class="num win">{row.kerpeten}</td>
+                  <td class="num">{row.balanced}</td>
+                  <td class="num">{row.heavy}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="bench-section wrap" aria-labelledby="audit-heading">
+    <div class="bench-section-head">
+      <h2 id="audit-heading">Beyond the gold list: unmatched comments &amp; judge filter</h2>
+      <p>
+        Under the leaderboard rule, every published comment that does not match an entry in <code>gold-v7</code> counts
+        as a false positive. We checked all 34 unmatched comments against the repository code and audited the 87
+        findings the judge held back.
+      </p>
+    </div>
+
+    <div class="two-col">
+      <div class="info-card">
+        <h3>Unmatched comments audit ({UNMATCHED_AUDIT.total} comments)</h3>
+        <div class="audit-stats">
+          <div class="audit-row">
+            <span>Real defects missed by gold-v7 ({UNMATCHED_AUDIT.introducedByPr} PR-introduced, {UNMATCHED_AUDIT.preExisting} pre-existing)</span>
+            <span class="audit-row-val audit-row-val-good">{UNMATCHED_AUDIT.realDefects}</span>
+          </div>
+          <div class="audit-row">
+            <span>True but minor (hardening / test quality)</span>
+            <span class="audit-row-val">{UNMATCHED_AUDIT.trueButMinor}</span>
+          </div>
+          <div class="audit-row">
+            <span>Actually false in code (+{UNMATCHED_AUDIT.duplicates} duplicate across 143 comments)</span>
+            <span class="audit-row-val audit-row-val-mark">{UNMATCHED_AUDIT.falsePositives}</span>
+          </div>
+          <div class="audit-row">
+            <span>True precision counting the 16 real defects</span>
+            <span class="audit-row-val audit-row-val-good">
+              {UNMATCHED_AUDIT.adjustedCorrect} / 143 ({UNMATCHED_AUDIT.adjustedPrecision}%)
+            </span>
+          </div>
+        </div>
+        <p class="caption">
+          32 of 34 unmatched comments were accurate in code, including fake Zoom refresh_token / NaN expiration writes
+          in cal.com OAuth sync, unsanitized RSS raw_html in Discourse embeds, and dropped returnTo query params in
+          Grafana alerting.
+        </p>
+      </div>
+
+      <div class="info-card">
+        <h3>What the judge held back ({JUDGE_AUDIT.stored} findings)</h3>
+        <div class="audit-stats">
+          <div class="audit-row">
+            <span>Reviewer findings emitted</span>
+            <span class="audit-row-val">{JUDGE_AUDIT.reviewerTotal}</span>
+          </div>
+          <div class="audit-row">
+            <span>Published ({JUDGE_AUDIT.inline} inline, {JUDGE_AUDIT.summary} summary)</span>
+            <span class="audit-row-val audit-row-val-good">{JUDGE_AUDIT.published}</span>
+          </div>
+          <div class="audit-row">
+            <span>Stored, not published ({JUDGE_AUDIT.refuted} refuted, {JUDGE_AUDIT.belowThreshold} below score 30)</span>
+            <span class="audit-row-val">{JUDGE_AUDIT.stored}</span>
+          </div>
+          <div class="audit-row">
+            <span>Gold defects inside stored findings ({JUDGE_AUDIT.refutedGoldens} refuted, {JUDGE_AUDIT.belowThresholdGoldens} below threshold)</span>
+            <span class="audit-row-val audit-row-val-mark">{JUDGE_AUDIT.storedGoldens}</span>
+          </div>
+        </div>
+        <p class="caption">
+          8 of the 10 below-threshold goldens landed at score 25 under <code>degraded</code> or{" "}
+          <code>security_hardening</code> with <code>unusual</code>. Publishing score-25 findings would raise recall to
+          49.2% (F2 52.1); publishing all 18 would yield 53.4% recall and 57.0 F2.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="bench-section wrap" aria-labelledby="prs-heading">
+    <div class="bench-section-head">
+      <h2 id="prs-heading">All 30 pull requests</h2>
+      <p>
+        Matched gold defects / published comments and list-price cost per pull request. Filter by repository or inspect
+        every case side-by-side.
+      </p>
+    </div>
+
+    <div class="filter-bar" role="group" aria-label="Filter pull requests by repository" data-pr-filters>
+      {
+        repos.map((repo, index) => (
+          <button class="filter-btn" type="button" data-filter={repo} aria-pressed={index === 0 ? "true" : "false"}>
+            {repo} ({repo === "All" ? PR_CASES.length : PR_CASES.filter((pr) => pr.repo === repo).length})
+          </button>
+        ))
+      }
+    </div>
+
+    <div class="table-wrap">
+      <table class="bench-table" data-pr-table>
+        <thead>
+          <tr>
+            <th>Repo</th>
+            <th>Pull request</th>
+            <th class="num">Files / lines</th>
+            <th class="num">Gold</th>
+            <th class="num">Kerpeten</th>
+            <th class="num">Balanced</th>
+            <th class="num">Heavy</th>
+            <th class="num">Kerpeten $</th>
+            <th class="num">Balanced $</th>
+            <th class="num">Heavy $</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            PR_CASES.map((pr) => {
+              const bestMatched = Math.max(pr.kerpeten.matched, pr.balanced.matched, pr.heavy.matched);
+
+              return (
+                <tr data-repo={pr.repo}>
+                  <td>
+                    <span class="repo-pill">{pr.repo}</span>
+                  </td>
+                  <td class="pr-title">{pr.title}</td>
+                  <td class="num">
+                    {pr.files} / {pr.lines}
+                  </td>
+                  <td class="num">{pr.goldens}</td>
+                  <td class:list={["num", { win: pr.kerpeten.matched === bestMatched && bestMatched > 0 }]}>
+                    {pr.kerpeten.matched} / {pr.kerpeten.comments}
+                  </td>
+                  <td class="num">
+                    {pr.balanced.matched} / {pr.balanced.comments}
+                  </td>
+                  <td class="num">
+                    {pr.heavy.matched} / {pr.heavy.comments}
+                  </td>
+                  <td class="num">${pr.kerpeten.usd.toFixed(2)}</td>
+                  <td class="num">${pr.balanced.usd.toFixed(2)}</td>
+                  <td class="num">${pr.heavy.usd.toFixed(2)}</td>
+                </tr>
+              );
+            })
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <p class="caption">
+      Largest margin: Keycloak "Add Client resource type" (Kerpeten 6/6 on 15 goldens vs balanced 1/1 and heavy 4/5).
+      On the 106-file Sentry "Replays" PR, Kerpeten reviewed every file in three parallel parts and matched 4 goldens
+      for $3.67 — compared to $12.90 for the same 4 goldens on Kodus heavy.
+    </p>
+  </section>
+
+  <section class="bench-section wrap" aria-labelledby="methodology-heading">
+    <div class="bench-section-head">
+      <h2 id="methodology-heading">Methodology &amp; caveats</h2>
+      <p>Exact setup and everything to keep in mind when reading these numbers.</p>
+    </div>
+
+    <div class="caveats-grid">
+      <div class="info-card">
+        <h3>Test setup</h3>
+        <ul class="takeaways">
+          <li>
+            <strong>Suite:</strong>{" "}
+            <a href={BENCHMARK_SOURCE_URL}>{BENCHMARK_META.benchmarkName}</a> ({BENCHMARK_META.methodology}), 30 merged
+            PRs, 236 gold defects.
+          </li>
+          <li>
+            <strong>Harness &amp; models:</strong> Kerpeten {BENCHMARK_META.kerpetenVersion} ({BENCHMARK_META.prompts}),
+            both reviewer and judge on <code>claude-opus-5-5</code> via Anthropic API with default reasoning.
+          </li>
+          <li>
+            <strong>Repository prep:</strong> Real merge-base and head commits per case with identical{" "}
+            <code>.kerpeten.yml</code> on both commits, run on {BENCHMARK_META.runDate} in 4× parallel batches.
+          </li>
+          <li>
+            <strong>Published comments only:</strong> Only inline and summary comments (score ≥ 30) counted toward the
+            submission.
+          </li>
+        </ul>
+        <pre class="cmd-inline">kerpeten review --dry-run --base &lt;base&gt; --extra-context &lt;title + body&gt; --json</pre>
+      </div>
+
+      <div class="info-card">
+        <h3>What is not strictly comparable</h3>
+        <ul class="takeaways">
+          <li>
+            <strong>Single run:</strong> Variance was not measured (same for Kodus entries; Kodus notes resampling 30
+            PRs can shift recall by ~20 points).
+          </li>
+          <li>
+            <strong>Matcher prompt:</strong> Opus agents applied Kodus's exact rule (same problem, same location, each
+            gold counted once), not Kodus's internal scorer prompt.
+          </li>
+          <li>
+            <strong>Gold-v7 provenance:</strong> <code>gold-v7</code> includes real bugs first discovered inside Kodus's
+            harness; new real bugs found only by Kerpeten count as false positives in the table.
+          </li>
+          <li>
+            <strong>Calibration &amp; dates:</strong> Discourse "automatically downsize large images" was used while
+            tuning judge v15 (9 goldens: Kerpeten 4, Kodus 3 and 3). Kodus ran Opus on Nov 9, 2026; Kerpeten ran on Dec
+            9, 2026.
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="close wrap" aria-labelledby="bench-close-heading">
+    <h2 id="bench-close-heading">Try Kerpeten on your next pull request</h2>
+    <p>Open source under the MIT license. Works with Anthropic, OpenAI, OpenRouter, ChatGPT plan, and local models.</p>
+    <div class="cmd" data-copy-block>
+      <span class="cmd-prompt" aria-hidden="true">$</span>
+      <code data-copy-text>{install}</code>
+      <CopyButton text={install} label="Copy the install command" />
+    </div>
+    <p class="hero-links">
+      <a class="button" href={gettingStarted.href}>Get started</a>
+      <a class="plain" href="/">Back to home</a>
+    </p>
+  </section>
+</Page>
+
+<script>
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>("[data-pr-filters] [data-filter]")];
+  const rows = [...document.querySelectorAll<HTMLTableRowElement>("[data-pr-table] tbody tr")];
+
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const selected = button.dataset.filter ?? "All";
+
+      for (const candidate of buttons) {
+        candidate.setAttribute("aria-pressed", candidate === button ? "true" : "false");
+      }
+
+      for (const row of rows) {
+        row.hidden = selected !== "All" && row.dataset.repo !== selected;
+      }
+    });
+  }
+</script>
