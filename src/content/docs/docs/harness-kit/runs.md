@@ -113,7 +113,7 @@ export class AnswerWorkflow extends WorkflowBase<AnswerInput, After<typeof Answe
 3. tool @Use read    ──▶ PermissionError (returned to the model as tool error) if a capability is ungranted
 ```
 
-### Optional uses (`{ required: false }`)
+### Optional uses (`{ optional: true }`)
 
 Let a tool run under stricter permission groups by marking non-essential capabilities optional:
 
@@ -151,7 +151,7 @@ Permissions restrict **what a model's tools can access**, not your application c
 <summary>Checklist: adding a new permission</summary>
 
 1. Declare `permission: "area:action"` in `@Capability({ ... })`.
-2. Add `"area:action"` to `permissions` on every `@Harness` whose tools `@Use` that capability.
+2. On every `@Harness` that lists `permissions` and whose tools `@Use` that capability, add `"area:action"` to the list. A harness that omits `permissions` derives it; leave it omitted.
 3. Add `"area:action"` to each `PermissionGroupSet` group that should allow it.
 
 </details>

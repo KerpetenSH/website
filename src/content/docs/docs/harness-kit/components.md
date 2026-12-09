@@ -129,7 +129,7 @@ Class definition rules:
 - **Capability inheritance:** Extending a `@Capability` subclass requires the exact same `permission` (`undefined` or identical string), or class definition throws.
 
 During `app.start()`, the container validates the full graph before anything runs (even `--help` or `--version`):
-- Every `@Harness` lists every permission used by its tools (including `{ optional: true }`) and **no** unused permissions.
+- Every `@Harness` that lists `permissions` lists every permission used by its tools (including `{ optional: true }`) and **no** unused permissions. A harness that omits the list derives it.
 - Every harness has a unique name and lists only `@Tool` classes with no duplicate tool names.
 - Tools only `@Use` `@Capability` classes that declare a `permission`.
 - Every permission in `permissionGroups` is used by at least one registered harness.

@@ -263,8 +263,8 @@ When `workflow.run(input)` runs:
 2. Checks `grant` against reached harnesses (`PermissionGroupError` if missing).
 3. Calls `admit(input, grant, gaps)`.
 4. Joins `input` keys into the `Run`'s values (read via `@Use(runKey)` or `run.get(runKey)`).
-5. Builds reached `@OnStart()` run components and awaits their hooks.
-6. Executes the step list or AST nodes (`run.prepare(step)`, `step.execute(state, context)`) until completion or early `WorkflowEnd`.
+5. Makes the workflow's own `@Use` fields ready, so inline steps can read them.
+6. Executes the step list or AST nodes (`run.prepare(step)`, `step.execute(state, context)`) until completion or early `WorkflowEnd`. A run component is built, and its `@OnStart()` hook awaited, the first time a step or tool that takes it is made ready, not before the first step.
 7. Calls `finish(finalState)`.
 
 Any error in steps 1–7 goes to `rescue(error, partialState)` (which rethrows by default).
