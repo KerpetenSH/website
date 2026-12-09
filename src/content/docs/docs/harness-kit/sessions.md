@@ -137,8 +137,8 @@ Setting `contextWindow` enables **proactive compaction** before overflow; **reac
 
 ```text
 step ends ─▶ ContextGauge updates held tokens (input + output + unseen tool chars / 3)
-                ├─ held <= ceiling ────────────────────────▶ continue
-                └─ held > ceiling (or context_overflow) ───▶ SessionCompactor.checkpoint()
+                ├─ held < ceiling ─────────────────────────▶ continue
+                └─ held >= ceiling (or context_overflow) ──▶ SessionCompactor.checkpoint()
                                                               ├─ summarizes (shrinks 0.85 → 0.35 on overflow)
                                                               ├─ adds facts() + fenced recent steps
                                                               └─ session.restart([...])
@@ -159,9 +159,9 @@ compaction: {
 
 - **`ContextGauge` reserve & ceiling:** Reserves `max(floor(window * 0.15), window >= 32_000 ? 16_000 : 0)` tokens (`ceiling = window - reserve`). Updates with `inputTokens + (outputTokens ?? 0) + ceil(unseenToolChars / 3)`.
 - **Provider lookup:** Call `await llm.contextWindow?.(signal)` before a run (`AnthropicAdapter` reads `max_input_tokens`; `OpenRouterAdapter` reads `context_length`; `OpenAiAdapter` and `ChatGptAdapter` return `undefined`).
-- **Cache preservation:** Proactive `summarize` runs against the unchanged session with `toolChoice: "auto"` first (falling back to `disableTools: true` if it attempts a tool call or hits overflow), then appends `session.recent(keptChars)` (capped at `30_000` chars) inside a `record-<8hex>` nonce block.
+- **Cache preservation:** Proactive `summarize` runs against the unchanged session with `toolChoice: "auto"` first (falling back to `disableTools: true` if it attempts a tool call or hits overflow), then appends `session.recent(keptChars)` (scaled to window, max `30_000` chars) inside a `record-<8hex>` nonce block.
 - **Reactive `SHRINK_STEPS`:** On `context_overflow`, `SessionTranscript` progressively compresses history at ratios `0.85`, `0.7`, `0.5`, and `0.35`.
-- **Loop safeguards:** Ends with `partialReason: "model_error"` if compaction fails, the first post-compaction step still exceeds `ceiling`, or the provider refuses immediately after compaction.
+- **Loop safeguards:** Aborted compaction sets `partialReason: "time_budget"`; otherwise ends with `partialReason: "model_error"` if compaction fails, the first post-compaction step still reaches `>= ceiling` (unless a `fresh: true` assignment just finished), or the provider refuses `context_overflow` immediately after reactive compaction.
 - **Wrapper forwarding:** Any custom `LlmSession` wrapper used with `assignments` or `contextWindow` must forward `send`, `summarize`, `restart`, and `recent` alongside `closingAnswer`.
 
 </details>

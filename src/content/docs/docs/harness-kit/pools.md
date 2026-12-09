@@ -62,16 +62,16 @@ export class ReviewPartsStep {
 | Option | Type | Description |
 | --- | --- | --- |
 | `parallel` | `number` | Max concurrent workers (`>= 1` integer; invalid throws `RangeError`). |
-| `deadline` | `number` | Shared start deadline in `now()` ms. In-flight jobs finish on their own harness deadlines; unstarted jobs get `skipped({ kind: "deadline" })`. |
+| `deadline` | `number` | Shared start deadline in `now()` ms (`NaN` throws `RangeError`; skips at `now() >= deadline`). In-flight jobs finish on their own harness deadlines; unstarted jobs get `skipped({ kind: "deadline" })`. |
 | `now` | `() => number` | Clock function (`NaN` throws `RangeError`). |
-| `run` | `Run` (optional) | `Run` entered for each worker (`RunScope.enter`); defaults to `RunScope.find()`. |
+| `run` | `Run` (optional) | `Run` captured in constructor and entered around the worker run (`RunScope.enter`); defaults to `RunScope.find()`. |
 | `stop` | `() => Error \| undefined` (optional) | Checked before launching each job; returning an `Error` routes remaining jobs to `skipped({ kind: "stopped", error })`. |
 
 ### `PoolWork<Job, Result>` & `PoolRun<Result>`
 
-- `run(job, task)` executes one job (`task` gives `{ index, usage }`).
-- `failed(job, error, task)` handles a thrown job error while other jobs continue.
-- `skipped(job, why, task)` handles jobs skipped by `deadline` or `stop()`.
+- `run(job, task)` executes one job asynchronously (`task` gives `{ index, usage }`).
+- `failed(job, error, task)` synchronously handles a thrown job error while other jobs continue.
+- `skipped(job, why, task)` synchronously handles jobs skipped by `deadline` or `stop()`.
 - `await pool.run(jobs)` returns `{ results, usage, stopped }` — `results` preserves exact input `jobs` order, `usage` is the summed `UsageTally`, and `stopped` is the first `Error` from `stop()`.
 
 ## Circuit-breaking with `stop`
@@ -97,7 +97,7 @@ const pool = new HarnessPool(work, {
 | Failure source | Pool behavior |
 | --- | --- |
 | `work.run` throws | Calls `work.failed(job, error, task)`; other jobs continue. |
-| `deadline` or `stop()` | Calls `work.skipped(job, why, task)` for unstarted jobs; returns `stopped`. |
+| `deadline` or `stop()` | Calls `work.skipped(job, why, task)` for unstarted jobs; sets `stopped` only when `stop()` returned an `Error`. |
 | `run.failure` (broken run component) | Stops launches, skips `work.failed`, awaits in-flight jobs, rethrows `run.failure.error`. |
 | `work.failed`/`skipped` throws, or `now()` is `NaN` | Stops launches, awaits in-flight jobs, and rethrows that error. |
 

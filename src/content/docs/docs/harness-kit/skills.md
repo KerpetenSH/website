@@ -71,7 +71,7 @@ export class FolderSkills implements SkillSource {
 
 ## 2. Wire skills into a harness
 
-Store `SkillLibrary` in a `scope: "run"` capability, call `open()` in `@OnStart()`, expose `readText` through a `@Tool`, and wrap `library.catalog().text` inside `DataFence.block(...)`.
+Store `SkillLibrary` in a `scope: "run"` capability, call `open()` in `@OnStart()`, expose `readText` through a `@Tool`, and wrap `library.catalog().text` inside `fence.block(...)` on a `new DataFence(nonce)` instance.
 
 ```ts title="Skills.ts"
 import { OnStart } from "@asenajs/ioc";
@@ -132,11 +132,11 @@ new SkillLibrary({ sources, limits: { maxListed: 20 } });
 - `entries` — validated `SkillEntry[]` sorted by `id` (`"<origin>:<path>"`).
 - `skipped` / `unlisted` — excluded skills (`{ origin, path, reason }`) and failed sources (`{ origin, reason }`).
 - `catalog()` — returns `{ text, listed, leftOut }` formatted as `<id>: <description>`.
-- `read(id, path?)` / `readText(id, path?)` — reads `path` (default `"SKILL.md"`), returning a fresh `Uint8Array` copy (or strict UTF-8 string).
+- `read(id, path?)` / `readText(id, path?)` — reads `path` (default `"SKILL.md"`), returning a `SkillDocument` (`{ skill, file, bytes, digest }` with `.bytes` as a fresh `Uint8Array` copy) or a strict UTF-8 string.
 - `uses()` — per-skill audit log (`{ id, origin, read, digest?, closed? }`).
 
 ### Security & integrity checks
-- **At `open()`:** Skips skills with invalid `path` characters (outside `[A-Za-z0-9._-]`), empty `name`/`description`, missing `SKILL.md`, path traversal (`..`, `/`, `\`, drive letters), duplicate paths, or sizes above `maxFiles`/`maxSkillBytes`.
+- **At `open()`:** Skips skills with invalid `skill.path` segments (each `/`-separated segment must match `[A-Za-z0-9._-]+`), empty `name`/`description`, missing `SKILL.md`, invalid `file.path` (control chars, `\`, drive letters, `.`/`..` segments, empty/leading/trailing `/`, or `> 400` chars), invalid `size`/`digest`, duplicate paths, or totals above `maxFiles`/`maxSkillBytes`.
 - **At `read()`:** Caches fetched files per run (returning fresh copies), rejects unlisted files with `ToolError`, and verifies listed `size`, `digest` (if provided), and `SKILL.md` `name`/`description`. Any mismatch **permanently closes** that skill for the run and throws `ToolError`. Transient `source.read()` errors become `ToolError` without closing the skill.
 
 </details>

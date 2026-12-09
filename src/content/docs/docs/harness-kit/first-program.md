@@ -1,6 +1,6 @@
 ---
 title: "Quickstart: a first program"
-description: "Build a complete, runnable harness-kit program from scratch: capability, tool, harness, flow step, workflow and application entrypoint."
+description: "Build a complete, runnable harness-kit program from scratch: capability, tool, harness, workflow and application entrypoint."
 ---
 
 Build a runnable CLI script that reads a local file through a permission-gated tool and returns a one-sentence summary:
@@ -15,7 +15,7 @@ First, [install the packages](/docs/harness-kit/#install-and-peer-dependencies) 
 
 ```text
 main.ts
-  └─▶ SummaryWorkflow (@Workflow) ── opens Run({ values: { path, llm, log } })
+  └─▶ SummaryWorkflow (@Workflow) ── opens Run(grant) and joins { path, llm, log }
         └─▶ .step("summarize", ...)
               └─▶ SummaryHarness (@Harness, tools: [ReadLinesTool])
                     └─▶ ReadLinesTool (@Tool) ──@Use──▶ TextFile (@Capability, scope: "run")
@@ -23,12 +23,10 @@ main.ts
 
 ## 1. Capability (`TextFile.ts`)
 
-Capabilities are the only layer that touches files, HTTP, git, or subprocesses. Marking `scope: "run"` and reading a typed `runKey("path")` via `@Use` locks each run to its own target file so the model cannot request arbitrary paths.
+Capabilities are the only layer that touches files, HTTP, git, or subprocesses. Marking `scope: "run"` and reading `runKey<string>("path")` via `@Use` locks each run to its own target file so the model cannot request arbitrary paths.
 
 ```ts title="TextFile.ts"
 import { Capability, runKey, Use } from "@kerpetensh/harness-kit";
-
-const pathKey = runKey<string>("path");
 
 @Capability({
   description: "Reads lines of the text file the run is about.",
@@ -36,7 +34,7 @@ const pathKey = runKey<string>("path");
   scope: "run",
 })
 export class TextFile {
-  @Use(pathKey)
+  @Use(runKey<string>("path"))
   private readonly path!: string;
 
   public async lines(from: number, count: number): Promise<string[]> {
@@ -137,7 +135,7 @@ export class SummaryHarness extends HarnessBase<string, Summary> {
 
 ## 5. Workflow (`SummaryWorkflow.ts`)
 
-Injects `SummaryHarness` with `@Inject` and defines the typed pipeline in `protected override define()` using `flow()` and an inline `.step(...)` handler (for larger multi-step pipelines, extract standalone `@Service()` step classes — see [Workflows, commands and the CLI](/docs/harness-kit/workflows/)).
+Injects `SummaryHarness` with `@Inject` and defines the typed pipeline in `protected override define()` using `flow()` and an inline `.step(...)` handler (see [Workflows, commands and the CLI](/docs/harness-kit/workflows/) for standalone `@Service()` steps and decorator-checked `@Workflow({ flow })` classes).
 
 ```ts title="SummaryWorkflow.ts"
 import { Inject } from "@asenajs/ioc";
@@ -145,8 +143,10 @@ import { flow, Workflow, WorkflowBase } from "@kerpetensh/harness-kit";
 import { SummaryHarness } from "./SummaryHarness";
 import type { SummaryInput } from "./types";
 
+type SummaryState = SummaryInput & { readonly summary: string };
+
 @Workflow({ description: "Summarizes a text file." })
-export class SummaryWorkflow extends WorkflowBase<SummaryInput, SummaryInput, string> {
+export class SummaryWorkflow extends WorkflowBase<SummaryInput, SummaryState, string> {
   @Inject(SummaryHarness)
   private readonly harness!: SummaryHarness;
 
@@ -196,7 +196,7 @@ const llm = AiSdkAdapter.fromSettings({
 });
 
 const quiet = () => {};
-const log = { debug: quiet, info: quiet, warn: (message: string) => console.error(message) };
+const log = { debug: quiet, info: quiet, warn: console.error };
 
 const app = await HarnessApplication.create({
   entries: [SummaryWorkflow],
@@ -220,16 +220,16 @@ OPENROUTER_API_KEY=<key> bun main.ts notes.txt anthropic/claude-sonnet-4
 ```
 
 :::tip[Running locally with Ollama]
-Use `provider: "openai"`, `baseUrl: "http://localhost:11434/v1"`, any non-empty `apiKey` (e.g. `"local"`), and the pulled model tag. See [Models and providers](/docs/harness-kit/models/#openai-and-local-servers).
+Use `provider: "openai"`, `baseUrl: "http://localhost:11434/v1"`, any non-empty `apiKey` (e.g. `"local"`), `zdr: false`, and the pulled model tag. See [Models and providers](/docs/harness-kit/models/#openai-and-local-servers).
 :::
 
 ## What happened at runtime
 
-1. `HarnessApplication.create({ entries: [SummaryWorkflow] })` discovered and registered all four classes in `@asenajs/ioc`.
-2. `app.start()` verified `ReadLinesTool`, `TextFile`'s permission, and `SummaryHarness` derived permissions.
-3. `workflow.run()` opened a `Run` (with the `"all"` grant) and stored `{ path, llm, log }` for `@Use(pathKey)` / `run.get(pathKey)`.
-4. When the model called `read_lines`, the `Run` lazily built `TextFile`, verified `"files:read"`, and cached it for the run.
-5. `SummaryHarness` parsed the structured `Summary`, and `.finish((state) => state.summary)` returned the summary string.
+1. `HarnessApplication.create({ entries: [SummaryWorkflow] })` discovered and registered all four classes plus the kit registries in `@asenajs/ioc`.
+2. `app.start()` ran startup wiring checks, bound `ReadLinesTool` onto `SummaryHarness`, and validated `SummaryWorkflow.define()`.
+3. `workflow.run()` opened a `Run` (`"all"` grant), verified `"files:read"`, and joined `{ path, llm, log }` for `@Use(runKey<string>("path"))`.
+4. When the model called `read_lines`, the `Run` verified `"files:read"`, lazily built and cached `TextFile`, and validated the arguments with Zod.
+5. `SummaryHarness` finalized the structured `Summary` (via a separate finalize call on OpenRouter), and `.finish((state) => state.summary)` returned the summary string.
 
 ## Next steps
 
