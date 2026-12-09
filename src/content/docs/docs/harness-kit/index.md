@@ -13,11 +13,12 @@ import { ReadLinesTool } from "./ReadLinesTool";
 import { summaryOutput } from "./schemas";
 import type { Summary } from "./types";
 
-@Harness({ name: "summary", tools: [ReadLinesTool], permissions: ["files:read"] })
+@Harness({
+  tools: [ReadLinesTool],
+  output: summaryOutput,
+  finalizeRequest: "Give the summary now.",
+})
 export class SummaryHarness extends HarnessBase<string, Summary> {
-  protected override readonly output = summaryOutput;
-  protected override readonly finalizeRequest = "Give the summary now.";
-
   protected instructions(): string {
     return "Read the file with read_lines, then summarize it in one sentence.";
   }
@@ -31,27 +32,24 @@ export class SummaryHarness extends HarnessBase<string, Summary> {
 ## Why harness-kit
 
 - **Explicit permission boundaries:** Tools request `@Capability` classes via `@Use`; a `Run` only provides them if its `PermissionGrant` allows them. Startup throws `WiringError` on missing or unused permissions.
-- **Compile-time typed workflows:** Build linear `steps` chains or modular branching flows with `flow`, `fragment`, `FlowWorkflowBase`, `protected define()`, and `FlowTree` so every step sees required fields, narrows optionals across branches, and avoids key collisions.
+- **Compile-time typed workflows:** Build linear `steps` chains or branching flows with `flow`, `fragment`, `WorkflowBase` / `FlowWorkflowBase`, and `FlowTree` so every step sees required fields, narrows optionals across branches, and avoids key collisions.
 - **Budgeted tool loops:** Every harness enforces `maxToolCalls`, `stepDeadline`, and `finalizeDeadline`, emits structured logs, tracks token/cache usage, and returns a complete, partial, or failed result.
-- **Incremental & long sessions:** Collect findings via `Notebook`, run sequential `Assignment`s in one prompt-cached session with auto-compaction, or fan out jobs with `HarnessPool`.
-- **Zero-mock testing:** Swap capabilities per container or `Run`, capture CLI `Io`, and run harnesses with a minimal `LlmAdapter` or `MockLanguageModelV4`.
-
-:::note
-`@kerpetensh/harness-kit` is at `0.8.0` on [npm](https://www.npmjs.com/package/@kerpetensh/harness-kit) ([GitHub](https://github.com/KerpetenSH/harness-kit)). Branching workflows (`flow`, `fragment`, `FlowWorkflowBase`, `FlowTree`) are pending release in [PR #21](https://github.com/KerpetenSH/harness-kit/pull/21).
-:::
+- **Incremental & long sessions:** Collect findings via `Notebook`, run sequential assignments in one prompt-cached session with auto-compaction, or fan out jobs with `HarnessPool`.
+- **Zero-mock testing:** Swap capabilities via `override(Target, fake)` or `new Run(grant, { test: true })`, capture CLI `Io`, and run harnesses with a minimal `LlmAdapter` or `MockLanguageModelV4`.
 
 ## Architecture at a glance
 
 ```text
 CLI (createCli)
-  └─▶ Workflow (@Workflow) ──── opens/joins Run (grant + values + run components)
-        └─▶ Step (@Service() or .step(name, fn))
-              ├─▶ Harness (@Harness)
-              │     ├─ DataFence ── nonce-fenced blocks
-              │     ├─ Notebook / Assignments / Compaction
-              │     └─ LlmAdapter (@kerpetensh/harness-kit/ai-sdk or custom)
-              │           └─▶ Tool (@Tool) ──@Use (permission-gated)──▶ Capability (@Capability)
-              └─▶ HarnessPool ── bounded parallel runs with shared deadline
+  └─▶ HarnessApplication ── creates & starts @Workflow / IoC container
+        └─▶ Workflow (@Workflow) ── opens/joins Run (grant + values + run components)
+              └─▶ Step (@Service() or .step(name, fn))
+                    ├─▶ Harness (@Harness)
+                    │     ├─ DataFence ── nonce-fenced blocks
+                    │     ├─ Notebook / Assignments / Compaction
+                    │     └─ LlmAdapter (@kerpetensh/harness-kit/ai-sdk or custom)
+                    │           └─▶ Tool (@Tool) ──@Use (permission-gated)──▶ Capability (@Capability)
+                    └─▶ HarnessPool ── bounded parallel runs with shared deadline
 ```
 
 ## Building blocks & guide map
@@ -60,19 +58,28 @@ Start with the [Quickstart](/docs/harness-kit/first-program/), or jump straight 
 
 | Block | Decorators / Classes | Role | Guide |
 | --- | --- | --- | --- |
+| Application | `HarnessApplication` | Discovers `entries`, registers components, and runs startup wiring checks | [Components](/docs/harness-kit/components/) |
 | Capability | `@Capability` | Reaches outside (files, HTTP, git); optional `permission` & `"run"` scope | [Components](/docs/harness-kit/components/) |
 | Subprocess | `ProcessCapability` | Runs external commands without a shell, with timeouts & stdin piping | [Subprocesses](/docs/harness-kit/processes/) |
 | Service | `@Service` | Stateless singleton or `Scope.PROTOTYPE` per-run state (`@asenajs/ioc`) | [Components](/docs/harness-kit/components/) |
 | Tool | `@Tool`, `ToolError`, `Toolbox` | Model-callable action validated with Zod | [Harnesses](/docs/harness-kit/harnesses/) |
 | Harness | `@Harness`, `HarnessBase` | Budgeted model + tool loop returning structured output or notes | [Harnesses](/docs/harness-kit/harnesses/) |
 | Data fencing | `DataFence` | Nonce-fenced data blocks for prompt safety | [Harnesses](/docs/harness-kit/harnesses/) |
-| Sessions | `Notebook`, `Assignment`, `SessionCompactor` | Incremental notes, prompt-cached assignments, and compaction | [Sessions](/docs/harness-kit/sessions/) |
+| Sessions | `Notebook`, `SessionCompactor` | Incremental notes, prompt-cached assignments, and compaction | [Sessions](/docs/harness-kit/sessions/) |
 | Runs | `Run`, `runKey`, `@Use`, `PermissionGroupSet` | Execution scope, `@OnStart` hooks, and permission grants | [Runs & permissions](/docs/harness-kit/runs/) |
-| Workflow & CLI | `@Workflow`, `FlowWorkflowBase`, `flow`, `fragment`, `FlowTree`, `StepContext`, `createCli` | Type-checked branching flows, step chains, and strict CLI subcommands | [Workflows & CLI](/docs/harness-kit/workflows/) |
+| Workflow & CLI | `@Workflow`, `WorkflowBase`, `FlowWorkflowBase`, `flow`, `fragment`, `FlowTree`, `createCli` | Type-checked branching flows, step chains, and strict CLI subcommands | [Workflows & CLI](/docs/harness-kit/workflows/) |
 | Pool | `HarnessPool`, `UsageTally` | Bounded concurrent runs with shared deadline & circuit breaker | [Parallel pools](/docs/harness-kit/pools/) |
 | Skills | `SkillLibrary`, `SkillSource` | Read-only `SKILL.md` discovery, catalog limits, and tamper checks | [Skills](/docs/harness-kit/skills/) |
 | Models | `AiSdkAdapter`, `ChatGptAdapter` | AI SDK providers, ChatGPT OAuth plans, or custom `LlmAdapter` | [Models](/docs/harness-kit/models/) |
-| Testing | `Run({ test: true })`, `Io` | Deterministic CLI, workflow, tool, and model tests | [Testing](/docs/harness-kit/testing/) |
+| Testing | `new Run(grant, { test: true })`, `override`, `Io` | Deterministic CLI, workflow, tool, and model tests | [Testing](/docs/harness-kit/testing/) |
+
+## Use with coding agents (`harness-kit-skills`)
+
+Install the official [harness-kit-skills](https://github.com/KerpetenSH/harness-kit-skills) agent skill so AI coding agents generate idiomatic `harness-kit` code without guessing decorators or IoC rules:
+
+```sh
+npx skills add KerpetenSH/harness-kit-skills
+```
 
 ## Install and peer dependencies
 

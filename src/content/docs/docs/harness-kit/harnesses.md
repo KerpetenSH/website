@@ -1,6 +1,6 @@
 ---
-title: Tools, harnesses and contexts
-description: "Define Zod-validated tools, run budgeted single-request harnesses with structured outputs, handle partial outcomes, and build prompt-injection-safe contexts."
+title: Tools, harnesses and data fencing
+description: "Define Zod-validated tools, run budgeted single-request harnesses with structured outputs, handle partial outcomes, and fence untrusted prompt data."
 ---
 
 A harness runs one model session with tools, a prompt context, call/time budgets, and structured logging.
@@ -23,7 +23,6 @@ import { TextFile } from "./TextFile";
 import type { ReadLinesInput } from "./types";
 
 @Tool({
-  name: "read_lines",
   description: "Returns up to 200 lines of the file, starting at line `from`. The first line is 1.",
   input: readLinesInput,
 })
@@ -41,7 +40,7 @@ export class ReadLinesTool {
 }
 ```
 
-- **Zod validation:** `@Tool` parses raw model arguments against `spec.input` before `execute()` is called.
+- **Inferred name & Zod validation:** `ReadLinesTool` infers the tool name `"read_lines"` automatically (pass `name` to override). `@Tool` parses raw model arguments against `spec.input` before `execute()` runs.
 - **Stateless singletons:** One tool instance serves all harnesses and concurrent runs; store per-run state in a `scope: "run"` capability or `@Service({ scope: Scope.PROTOTYPE })`.
 - **Registration:** List `entries` (or `components`) in `HarnessApplication.create(...)` and list tools in `@Harness({ tools })`. `permissions` on `@Harness` are derived automatically from the tools' `@Use` capabilities, or can be declared explicitly for validation.
 
@@ -53,9 +52,9 @@ export class ReadLinesTool {
 | `execute` returns value | Value (JSON-encoded by `AiSdkAdapter`). | `info` `"tool call"` (`ok: true`) |
 | `execute` throws `ToolError` | `error.message` directly. | `info` `"tool call"` (`ok: false`) |
 | `execute` throws other `Error` | `"<tool> failed: <message>"`. | `info` `"tool call"` (`ok: false`) |
-| Input fails Zod validation | `"invalid input for <tool>: ..."` (`execute` skipped). | `warn` `"tool call refused"` / `info` `"tool call"` |
+| `Input fails Zod validation` | `"invalid input for <tool>: ..."` (`execute` skipped). | `info` `"tool call"` (`ok: false`), or `warn` `"tool call refused"` on invalid model call |
 | Missing permission on `@Use` | `PermissionError` (`"<tool> failed: ..."`). | `info` `"tool call"` (`ok: false`) |
-| Unlisted tool name | `"unknown tool \"<name>\"; available: ..."`. | `warn` `"tool call refused"` |
+| Unlisted tool name | `"unknown tool \"<name>\"; available: ..."`. | `info` `"tool call"` (`ok: false`) |
 | Output cut off mid-call | Refusal notice (`execute` skipped). | `warn` `"tool call cut off"` |
 | **Run-component build throws** | **Aborts `harness.run()` and throws** (not returned to model). | — |
 
@@ -64,17 +63,18 @@ export class ReadLinesTool {
 ## Harnesses and `harness.run()`
 
 ```ts title="ExplainHarness.ts"
-@Harness({ name: "explain", tools: [ReadLinesTool], permissions: ["files:read"] })
+@Harness({
+  tools: [ReadLinesTool],
+  output: explanationOutput,
+  finalizeRequest: "Give your answer and the line numbers it rests on.",
+})
 export class ExplainHarness extends HarnessBase<ExplainRequest, Explanation> {
-  protected override readonly output = explanationOutput;
-  protected override readonly finalizeRequest = "Give your answer and the line numbers it rests on.";
-
   protected instructions(): string {
     return "Answer the question about the file. Read the file with read_lines first.";
   }
 
   protected context(request: ExplainRequest, options: HarnessOptions): string {
-    const ctx = new ExplainContext(request, crypto.randomUUID());
+    const ctx = buildExplainContext(request, crypto.randomUUID());
 
     for (const note of ctx.notes) options.log.warn("context shortened", { note });
 
@@ -116,10 +116,10 @@ const run = await this.harness.run(
 <details>
 <summary>Two-phase execution (closingAnswer fast path & finalize fallback)</summary>
 
-1. **Tool phase:** Sends `instructions`, `context`, and `tools` to `llm.start()` and executes tool calls sequentially until the model stops or hits a limit/error.
+1. **Tool phase:** Sends `instructions`, `context`, `tools`, and `output` to `llm.start()` and executes tool calls sequentially until the model stops or hits a limit/error.
 2. **Final answer:**
    - **Closing-step fast path:** When `formatOnEveryCall` is enabled (`ChatGptAdapter`, `OpenAiAdapter` on OpenAI) and `partialReason === undefined`, `HarnessBase` parses `session.closingAnswer(output)` with **no extra request**.
-   - **Finalize fallback:** Otherwise (or if validation fails, logging `"closing step is no answer"`), calls `session.finalize(finalizeRequest, output, signal)` — even after `maxToolCalls`, `stepDeadline`, or a `model_error`. (`AiSdkSession` retries invalid final outputs up to 3 times.)
+   - **Finalize fallback:** Otherwise (or if validation fails, logging `"closing step is no answer"`), calls `session.finalize(finalizeRequest, output, signal)` — even after `maxToolCalls`, `stepDeadline`, or a `model_error`. (`AiSdkSession` tries up to 3 attempts total: 1 call + up to 2 retries.)
 
 </details>
 
@@ -127,9 +127,9 @@ const run = await this.harness.run(
 
 | `BudgetLimits` field | Description | Behavior when reached |
 | --- | --- | --- |
-| `maxToolCalls` | Optional integer cap (includes refused/malformed calls). | Skips over-budget calls, tells model to give final answer, stops tool phase. |
+| `maxToolCalls` | Optional non-negative cap (counts refused calls; skipped cut-off calls do not consume budget). | Skips over-budget calls, tells model to give final answer, stops tool phase. |
 | `stepDeadline` | `now()` ms timestamp ending the tool phase. | Aborts in-flight model call, stops awaiting in-flight tool, skips tool phase if expired. |
-| `finalizeDeadline` | `now()` ms timestamp (`>= stepDeadline`) ending finalization. | Aborts `finalize()`; `run.value` is `undefined`, `partialReason` is `"time_budget"`. |
+| `finalizeDeadline` | `now()` ms timestamp (`>= stepDeadline`) ending finalization. | Aborts `finalize()`; `run.value` is `undefined`, `partialReason` is `"time_budget"` (preserving any earlier reason). |
 
 Invalid limits (negative, `NaN`, non-finite, or `finalizeDeadline < stepDeadline`) throw before any model call. Override `protected readonly skippedToolCall` on `HarnessBase` to customize refusal messages.
 
@@ -145,7 +145,7 @@ When a tool call is still running at `stepDeadline`, the harness stops awaiting 
 | Defined | Defined | **Partial:** stopped early (`"tool_call_budget"`, `"time_budget"`, `"model_error"`), but produced a valid answer or notes. |
 | `undefined` | Defined | **Failed:** no usable answer; inspect `run.error`. |
 
-Model/network failures populate `HarnessRun` rather than throwing. `harness.run()` throws only on programmer/wiring errors (missing `Run`, invalid limits/`contextWindow`, missing session methods, `assignments` passed to `run()`, or `run.failure`).
+Model/network failures populate `HarnessRun` rather than throwing. `harness.run()` throws only on programmer/wiring errors (missing or non-test/unstarted `Run`, invalid limits/`contextWindow`, duplicate/notebook tool names, missing session methods, `assignments` passed to `run()`, or `run.failure`).
 
 <details>
 <summary>Full HarnessRun fields and structured log events (HarnessLogger)</summary>
@@ -167,9 +167,9 @@ Model/network failures populate `HarnessRun` rather than throwing. `harness.run(
 | `info` | `"session compacted"` | After compaction (`compactions`, `cause`, `held_tokens`, `shrink`, `summary_calls`). |
 | `info` | `"closing step is no answer"` | Closing-step text failed `output`; falls back to `finalize`. |
 | `info` | `"final answer"` / `"notebook read"` | End of `run()` or `runWithNotes()`. |
-| `warn` | `"tool call timed out"` / `"refused"` / `"cut off"` | Tool exceeded `stepDeadline`, failed validation/unknown, or truncated. |
+| `warn` | `"tool call timed out"` / `"tool call refused"` / `"tool call cut off"` | Tool exceeded `stepDeadline`, failed validation, or was truncated. |
 | `warn` | `"model step without token counts, so the size of the session is not known"` | `contextWindow` set, provider omitted token counts. |
-| `warn` | `"model step failed"` / `"refused as too long"` / `"cut off"` | Step error, context overflow refusal, or output token limit in `runWithNotes`. |
+| `warn` | `"model step failed"` / `"model step refused as too long"` / `"model step cut off"` | Step error, context overflow refusal, or output token limit in `runWithNotes`. |
 | `warn` | `"compaction failed"` / `"agent stopped early"` / `"final answer failed"` | Compaction failure, early `PartialReason` exit, or finalization failure. |
 
 </details>

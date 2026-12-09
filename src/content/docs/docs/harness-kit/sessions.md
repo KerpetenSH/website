@@ -5,10 +5,6 @@ description: "Collect structured outputs via Notebook and runWithNotes, run sequ
 
 Use `Notebook` to collect findings incrementally, `Assignment`s to process sequential tasks in one prompt-cached session, and `contextWindow` to compact long loops automatically.
 
-:::note[Release status]
-`Notebook` and `runWithNotes()` shipped in `0.6.0`; `assignments` and automatic compaction (`contextWindow`, `compaction`, `ContextGauge`, `SessionCompactor`) in `0.8.0`.
-:::
-
 ## Choosing a pattern
 
 | Pattern | How it runs | Best for |
@@ -29,7 +25,7 @@ A `Notebook<Note>` gives the session `write_note` (`Notebook.WRITE`), `list_note
 Harnesses used only with `runWithNotes()` can omit `output` and `finalizeRequest`:
 
 ```ts title="ReviewHarness.ts"
-@Harness({ name: "review", tools: [ReadLinesTool], permissions: ["files:read"] })
+@Harness({ tools: [ReadLinesTool] })
 export class ReviewHarness extends HarnessBase<string, never> {
   protected instructions(): string {
     return "Inspect the file with read_lines and record every defect with write_note.";
@@ -42,6 +38,10 @@ export class ReviewHarness extends HarnessBase<string, never> {
 ```
 
 ```ts title="ReviewStep.ts"
+import { Inject, Service } from "@asenajs/ioc";
+import { Notebook } from "@kerpetensh/harness-kit";
+import { z } from "zod";
+
 const findingSchema = z.strictObject({ line: z.int().min(1), title: z.string().min(1) });
 
 @Service()
@@ -97,7 +97,7 @@ export interface NotebookOptions<Note> {
 ## Multi-assignment sessions (`assignments`)
 
 :::note
-Available on `master` (post-`0.7.0`). Requires `send`, `summarize`, `restart`, and `recent` on `LlmSession` (implemented by `AiSdkSession`).
+Requires `send`, `summarize`, `restart`, and `recent` on `LlmSession` (implemented by `AiSdkSession`).
 :::
 
 Pass `assignments` to `runWithNotes()` to feed sequential tasks into one session:
@@ -133,16 +133,12 @@ const run = await harness.runWithNotes(
 
 ## Context-window tracking and compaction
 
-:::note
-Available on `master` (post-`0.7.0`).
-:::
-
 Setting `contextWindow` enables **proactive compaction** before overflow; **reactive overflow recovery** runs whenever a provider refuses a step as too long (even without `contextWindow`).
 
 ```text
 step ends ─▶ ContextGauge updates held tokens (input + output + unseen tool chars / 3)
-                ├─ held <= ceiling ────────────────────────▶ continue
-                └─ held > ceiling (or context_overflow) ───▶ SessionCompactor.checkpoint()
+                ├─ held < ceiling ─────────────────────────▶ continue
+                └─ held >= ceiling (or context_overflow) ──▶ SessionCompactor.checkpoint()
                                                               ├─ summarizes (shrinks 0.85 → 0.35 on overflow)
                                                               ├─ adds facts() + fenced recent steps
                                                               └─ session.restart([...])
@@ -163,9 +159,9 @@ compaction: {
 
 - **`ContextGauge` reserve & ceiling:** Reserves `max(floor(window * 0.15), window >= 32_000 ? 16_000 : 0)` tokens (`ceiling = window - reserve`). Updates with `inputTokens + (outputTokens ?? 0) + ceil(unseenToolChars / 3)`.
 - **Provider lookup:** Call `await llm.contextWindow?.(signal)` before a run (`AnthropicAdapter` reads `max_input_tokens`; `OpenRouterAdapter` reads `context_length`; `OpenAiAdapter` and `ChatGptAdapter` return `undefined`).
-- **Cache preservation:** Proactive `summarize` runs against the unchanged session with `toolChoice: "auto"` first (falling back to `disableTools: true` if it attempts a tool call or hits overflow), then appends `session.recent(keptChars)` (capped at `30_000` chars) inside a `record-<8hex>` nonce block.
+- **Cache preservation:** Proactive `summarize` runs against the unchanged session with `toolChoice: "auto"` first (falling back to `disableTools: true` if it attempts a tool call or hits overflow), then appends `session.recent(keptChars)` (scaled to window, max `30_000` chars) inside a `record-<8hex>` nonce block.
 - **Reactive `SHRINK_STEPS`:** On `context_overflow`, `SessionTranscript` progressively compresses history at ratios `0.85`, `0.7`, `0.5`, and `0.35`.
-- **Loop safeguards:** Ends with `partialReason: "model_error"` if compaction fails, the first post-compaction step still exceeds `ceiling`, or the provider refuses immediately after compaction.
+- **Loop safeguards:** Aborted compaction sets `partialReason: "time_budget"`; otherwise ends with `partialReason: "model_error"` if compaction fails, the first post-compaction step still reaches `>= ceiling` (unless a `fresh: true` assignment just finished), or the provider refuses `context_overflow` immediately after reactive compaction.
 - **Wrapper forwarding:** Any custom `LlmSession` wrapper used with `assignments` or `contextWindow` must forward `send`, `summarize`, `restart`, and `recent` alongside `closingAnswer`.
 
 </details>

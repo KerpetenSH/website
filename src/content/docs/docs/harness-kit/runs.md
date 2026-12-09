@@ -22,18 +22,13 @@ Use `@Capability({ ..., scope: "run" })` for per-run external I/O and `@Service(
 
 ```ts title="LineCount.ts"
 import { OnStart, Scope, Service } from "@asenajs/ioc";
-import { runKey, Use } from "@kerpetensh/harness-kit";
+import { Use } from "@kerpetensh/harness-kit";
 import { TextFile } from "./TextFile";
-
-const pathKey = runKey<string>("path");
 
 @Service({ scope: Scope.PROTOTYPE })
 export class LineCount {
   @Use(TextFile)
   private readonly file!: TextFile;
-
-  @Use(pathKey)
-  private readonly path!: string;
 
   private counted = 0;
 
@@ -49,7 +44,7 @@ export class LineCount {
 ```
 
 - **Lazy & deduplicated:** Built once on first `@Use`; `@Use` dependencies build first.
-- **Permanently bound:** Bound to its creating `Run` via `RunScope.bind` so `@Use` always resolves against that run (including inside `constructor()` and async `@OnStart()` hooks).
+- **Permanently bound:** `RunScope.enter` binds the creating `Run` during `constructor()` and `@OnStart()`, and `RunScope.bind` binds the instance afterward so subsequent `@Use` reads resolve against that run.
 - **Swappable by name or `override()`:** Registering a subclass under the same component name or passing `override(LineCount, fake)` in `HarnessApplication.create({ overrides })` replaces it across the run; see [Container doubles](/docs/harness-kit/testing/#5-container-doubles).
 - **Missing `runKey`:** Reading an unset key via `@Use(key)` or `run.get(key)` throws an error naming the key (plus class and field for `@Use`).
 
@@ -63,7 +58,7 @@ export class LineCount {
 <details>
 <summary>How FlowPlan reachability and fatal build failures (run.failure) work</summary>
 
-- **Reachability:** At startup, `FlowPlan` traces workflow `@Inject`/`@Use`, flow steps, `@Harness.tools`, and `@Use` dependencies (stopping at nested workflow boundaries) to see which run components each workflow reaches. A tool's `@Use` edge is followed only when the run's grant permits that capability.
+- **Reachability:** At startup, `FlowPlan` traces `@Inject` and `@Use` edges across the workflow, steps, tools, services, and capabilities (stopping at nested workflow boundaries) to find every `@Harness` the workflow reaches so `HarnessWiring.admit` can check permissions before step 1.
 - **Fatal build failures (`run.failure`):** If constructing a run component or running its `@OnStart()` hook throws, `Run` stores the error in `run.failure`. Any active or subsequent `harness.run()`, `harness.runWithNotes()`, `HarnessPool.run()`, or enclosing `Workflow.run()` aborts and rethrows that original error — even if a step caught or replaced it.
 
 </details>
@@ -74,7 +69,7 @@ Permissions restrict which capabilities a model's tools may access during a run.
 
 ```ts title="app.ts"
 const app = await HarnessApplication.create({
-  components: [TextFile, WebSearch, LookupTool, AnswerHarness, AnswerStep, AnswerWorkflow],
+  entries: [AnswerWorkflow],
   permissionGroups: new PermissionGroupSet({
     offline: ["files:read"],
     online: ["files:read", "web:search"],
@@ -87,7 +82,7 @@ const app = await HarnessApplication.create({
 Override `group(input)` on `WorkflowBase` to pick a group per run, and `admit()` to inspect skipped optional capabilities:
 
 ```ts title="AnswerWorkflow.ts"
-@Workflow({ name: "answer", description: "Answers a question about a file.", steps: [AnswerStep] })
+@Workflow({ description: "Answers a question about a file.", steps: [AnswerStep] })
 export class AnswerWorkflow extends WorkflowBase<AnswerInput, After<typeof AnswerStep>, string> {
   protected override group(input: AnswerInput): string | undefined {
     return input.group; // undefined → "all"
@@ -99,7 +94,7 @@ export class AnswerWorkflow extends WorkflowBase<AnswerInput, After<typeof Answe
     }
   }
 
-  protected finish(state: After<typeof AnswerStep>): string {
+  protected override finish(state: After<typeof AnswerStep>): string {
     return state.answer;
   }
 }

@@ -3,7 +3,7 @@ title: Components and wiring
 description: "Component kinds, scopes, dependency decorators (@Inject, @Use), typed runKey values, HarnessApplication, startup checks and metadata inspection."
 ---
 
-Every major part of a `harness-kit` program is a decorated class managed by `HarnessApplication`. Never instantiate components with `new` in application code — singletons are built at startup, and run components are built lazily per `Run`.
+Every major part of a `harness-kit` program is a decorated class managed by `HarnessApplication`. Never instantiate components with `new` in application code — singletons are built at startup, and run components belong to a single `Run`.
 
 :::caution
 Kit decorators (`@Capability`, `@Tool`, `@Harness`, `@Workflow`) already register the class with `@asenajs/ioc`. **Never** stack `@Service()` on top of them. Plain services, run services, and workflow step classes use `@Service(...)` from `@asenajs/ioc`.
@@ -17,8 +17,8 @@ Kit decorators (`@Capability`, `@Tool`, `@Harness`, `@Workflow`) already registe
 | Service / Flow step | `@Service()` / `@Service(name)` (`@asenajs/ioc`) | *(none)* | Class name or `<name>` | Program |
 | Run service | `@Service({ name?, scope: Scope.PROTOTYPE })` (`@asenajs/ioc`) | *(none)* | Class name or `<name>` | Run |
 | Tool | `@Tool({ name?, description, input })` | *(none)* (`execute`) | `tool:<name>` | Program |
-| Harness | `@Harness({ name?, tools, permissions? })` | `HarnessBase` | `harness:<name>` | Program |
-| Workflow | `@Workflow({ name?, description, steps \| flow?, command? })` | `WorkflowBase` / `FlowWorkflowBase` | `workflow:<name>` | Program |
+| Harness | `@Harness({ name?, tools, permissions?, output?, finalizeRequest? })` | `HarnessBase` | `harness:<name>` | Program |
+| Workflow | `@Workflow({ name?, description, steps? \| flow?, command? })` | `WorkflowBase` / `FlowWorkflowBase` | `workflow:<name>` | Program |
 
 When `name` is omitted:
 - `@Capability` and `@Harness` / `@Workflow` default to kebab-case of the class name (stripping trailing `"Harness"` / `"Workflow"`).
@@ -29,7 +29,7 @@ When `name` is omitted:
 
 | Aspect | Program singletons | Run components (`scope: "run"` / `Scope.PROTOTYPE`) |
 | --- | --- | --- |
-| Built by | IoC container at startup | Active `Run` on first `@Use` |
+| Built by | IoC container at startup | Active `Run` (`Run.prepare` / `@Use`) |
 | Lifetime | Shared across all concurrent runs | One instance per `Run`, GC'd when run ends |
 | Mutable state | **Forbidden** | Safe for per-run caches, resources, and `runKey` values |
 
@@ -49,16 +49,16 @@ Declare dependencies as `readonly` non-initialized fields (`!`). Never assign de
 
 | Caller | Program singletons | Program capabilities | Run components |
 | --- | --- | --- | --- |
-| Workflow step (`@Service()`) | `@Inject` | `@Inject` or `@Use` | `@Use` |
-| `@Tool` | `@Inject` (non-run services) | `@Use` (needs `permission`) | `@Use` (`@Capability` with `permission`) |
+| `@Workflow` / flow step (`@Service()`) | `@Inject` | `@Inject` or `@Use` | `@Use` |
+| `@Tool` | `@Inject` (non-run services) | `@Inject` or `@Use` (`permission` required for `@Use`) | `@Use` (`@Capability` with `permission`) |
 | Run component | `@Inject` | `@Inject` or `@Use` | `@Use` |
-| `@Service` singleton, `@Harness`, `@Workflow`, program `@Capability` | `@Inject` | `@Inject` | **Cannot** |
+| `@Service` singleton, `@Harness`, program `@Capability` | `@Inject` | `@Inject` | **Cannot** |
 
 Key runtime rules:
 
 - **No `@Inject` for run components:** `RunGuard` rejects resolving run-scoped classes from the container directly; always use `@Use`.
 - **Tools require permissions:** A tool can only `@Use` a `@Capability` with a `permission`. Wrap `Scope.PROTOTYPE` state in a `scope: "run"` capability if a tool needs it.
-- **Read timing:** `@Use` only resolves during a tool call, flow step `execute()`, or inside another run component. `@Inject` fields are undefined inside `constructor()` — use `@OnStart()` for async/post-injection setup.
+- **Read timing:** `Run.prepare` / `Run.ready` builds needed run components before workflow execution, a flow step `execute()`, or a tool call; reading an unbuilt `@Use` throws. `@Inject` fields are undefined inside `constructor()` — use `@OnStart()` for async/post-injection setup.
 - **No `@Use` cycles:** Circular `@Use` chains between run components throw immediately.
 
 :::note[Checks TypeScript cannot perform]
@@ -71,7 +71,7 @@ Pass non-component values (`process.env`, clocks, config objects) via `instances
 
 ```ts
 const app = await HarnessApplication.create({
-  components: [/* ... */],
+  entries: [SummarizeCommand],
   instances: { "notes:env": process.env },
 });
 ```
@@ -143,7 +143,7 @@ Wiring failures throw `WiringError` (listing issues in `.problems`, including th
 <summary>Inspecting specs and registries at runtime</summary>
 
 - **Spec helpers:** `capabilitySpec`, `toolSpec`, `harnessSpec`, `harnessPermissions`, and `workflowSpec` read decorator metadata (throwing `UnmarkedClassError` on plain classes; `capabilitySpec` walks prototypes via `SPECS.nearest`).
-- **`FlowTree`:** `new FlowTree(WorkflowOrFlow)` inspects workflow graphs without starting the container via `.places()`, `.print()`, and `.mermaid()`.
+- **`FlowTree`:** `new FlowTree(WorkflowOrFlow)` inspects workflow graphs without starting the container via `.places()`, `.lines()`, `.print()`, and `.mermaid()`.
 - **`CapabilityRegistry.specs`:** Sorted `readonly CapabilitySpec[]` across all registered capabilities without instantiating them.
 - **`HarnessRegistry.harnesses`:** Sorted `readonly HarnessClass[]` across all registered harnesses.
 
@@ -157,7 +157,7 @@ TypeScript erases `private` at runtime, so redefining a base `private` name in a
 | Base class | Reserved `private` names | Public / protected API |
 | --- | --- | --- |
 | `ProcessCapability` | `finish`, `text`, `spawn` | `MAX_RUN_MS`, `processSettings`, `collect`, `stream` |
-| `WorkflowBase` / `FlowWorkflowBase` | `container`, `permissionGroups`, `parts`, `program`, `chain` | `spec`, `name`, `command`, `define`, `finish`, `bind`, `expose`, `commandInput`, `run`, `execute`, `group`, `grant`, `admit`, `rescue` |
+| `WorkflowBase` / `FlowWorkflowBase` | `container`, `permissionGroups`, `parts`, `program`, `definedFlow`, `chain` | `spec`, `name`, `command`, `define`, `resolvedFlow`, `finish`, `bind`, `expose`, `commandInput`, `run`, `execute`, `group`, `grant`, `admit`, `rescue` |
 | `HarnessBase` | `tools`, `finalAnswer`, `finalOutput`, `finalRequest`, `noFinalAnswer`, `withNotes`, `resumable`, `contextWindow`, `handedOver`, `anew`, `chars`, `answered`, `takenKey`, `writtenKey`, `drive` | `spec`, `output`, `finalizeRequest`, `instructions`, `context`, `skippedToolCall`, `bind`, `toolbox`, `run`, `runWithNotes` |
 
 </details>
