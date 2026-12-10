@@ -70,6 +70,7 @@ Start with the [Quickstart](/docs/harness-kit/first-program/), or jump straight 
 | Workflow & CLI | `@Workflow`, `WorkflowBase`, `FlowWorkflowBase`, `flow`, `fragment`, `FlowTree`, `createCli` | Type-checked branching flows, step chains, and strict CLI subcommands | [Workflows & CLI](/docs/harness-kit/workflows/) |
 | Pool | `HarnessPool`, `UsageTally` | Bounded concurrent runs with shared deadline & circuit breaker | [Parallel pools](/docs/harness-kit/pools/) |
 | Skills | `SkillLibrary`, `SkillSource` | Read-only `SKILL.md` discovery, catalog limits, and tamper checks | [Skills](/docs/harness-kit/skills/) |
+| Plugins & MCP | `defineTool`, `interceptors`, `McpServer` | Tools known only at startup, guards around every tool call, and MCP servers as permission-gated tools | [Plugins and MCP](/docs/harness-kit/plugins/) |
 | Models | `AiSdkAdapter`, `ChatGptAdapter` | AI SDK providers, ChatGPT OAuth plans, or custom `LlmAdapter` | [Models](/docs/harness-kit/models/) |
 | Testing | `new Run(grant, { test: true })`, `override`, `Io` | Deterministic CLI, workflow, tool, and model tests | [Testing](/docs/harness-kit/testing/) |
 
@@ -95,6 +96,12 @@ If you use the built-in AI SDK adapters (`@kerpetensh/harness-kit/ai-sdk`), inst
 bun add ai @ai-sdk/anthropic @ai-sdk/openai @openrouter/ai-sdk-provider
 ```
 
+If you connect MCP servers (`@kerpetensh/harness-kit/mcp`), install the MCP client:
+
+```sh
+bun add @modelcontextprotocol/client
+```
+
 <details>
 <summary>Peer dependency versions</summary>
 
@@ -108,12 +115,13 @@ The kit declares no bundled `dependencies` so your app and the kit always share 
 | `@ai-sdk/anthropic` | `^4.0.107` | `@kerpetensh/harness-kit/ai-sdk` only |
 | `@ai-sdk/openai` | `^4.0.122` | `@kerpetensh/harness-kit/ai-sdk` only |
 | `@openrouter/ai-sdk-provider` | `^3.1.0` | `@kerpetensh/harness-kit/ai-sdk` only |
+| `@modelcontextprotocol/client` | `^2.5.0` | `@kerpetensh/harness-kit/mcp` only |
 
 </details>
 
-### Two entry points
+### Three entry points
 
-Model SDK imports are isolated in a separate subpath. If you write a [custom `LlmAdapter`](/docs/harness-kit/models/#writing-a-custom-adapter), omit `./ai-sdk` and the four AI SDK packages completely.
+The MCP client is imported only by `./mcp`. Model SDK imports are isolated in a separate subpath. If you write a [custom `LlmAdapter`](/docs/harness-kit/models/#writing-a-custom-adapter), omit `./ai-sdk` and the four AI SDK packages completely.
 
 ```ts
 import { Inject, OnStart, Service } from "@asenajs/ioc";

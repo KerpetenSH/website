@@ -16,7 +16,7 @@ const codes = await library.readText("repo:error-handling", "references/codes.md
 
 ## 1. Implement a `SkillSource`
 
-Because skills can live on disk, in `git show`, or behind an HTTP API, implement `SkillSource`:
+For skill folders on disk the kit has `DirectorySkillSource` (see [Plugins and MCP](/docs/harness-kit/plugins/#skills-from-a-folder)). For skills in `git show` or behind an HTTP API, implement `SkillSource`:
 
 ```ts title="FolderSkills.ts"
 import { readdir, readFile, stat } from "node:fs/promises";
