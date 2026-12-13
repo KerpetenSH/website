@@ -23,15 +23,15 @@ const stages = [
   { name: "Change", text: "Kerpeten takes the diff between the base and your last commit." },
   {
     name: "Reviewer",
-    text: "The reviewer reads your diff and rules, then searches the repository. Kerpeten drops findings that point to missing files or lines.",
+    text: "The reviewer reads the diff, rules and related files, then revisits overlooked changes in the same session.",
   },
   {
     name: "Judge",
-    text: "The judge checks each finding against the code in a separate call. Kerpeten turns the verdict into a score from 0 to 100.",
+    text: "The judge checks the evidence without seeing the proposed fix. Kerpeten scores the result from 0 to 100.",
   },
   {
     name: "Comments",
-    text: "The score determines whether a finding gets an inline comment, appears in the summary or stays out of the review comments.",
+    text: "A final pass sets aside preferences and incidental remarks. You can still see them in the full report.",
   },
 ];
 ---

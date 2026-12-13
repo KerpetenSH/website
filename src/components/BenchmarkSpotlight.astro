@@ -1,15 +1,12 @@
 ---
-import { BENCHMARK_META, HARNESS_RESULTS } from "../data/benchmarks.ts";
+import { astra, count, results } from "../data/benchmarks.ts";
 import { BENCHMARKS_URL } from "../navigation.ts";
 
-const result = HARNESS_RESULTS.find((row) => row.id === "kerpeten");
-if (!result) throw new Error("Missing Kerpeten benchmark result");
-
 const metrics = [
-  { value: result.f2.toFixed(1), label: "F2 score" },
-  { value: result.matched, total: result.goldens, label: "Defects found" },
-  { value: `${result.cacheHitRate.toFixed(1)}%`, label: "Cache hit rate" },
-  { value: `$${result.costPerGoldUsd.toFixed(2)}`, label: "Cost per defect" },
+  { value: `#${results.findIndex((row) => row.id === "kerpeten") + 1}`, total: results.length, label: "By F2 in our test" },
+  { value: astra.f2.toFixed(2), label: "F2 score" },
+  { value: astra.matched, total: astra.references, label: "Known bugs found" },
+  { value: `${astra.recall.toFixed(2)}%`, label: "Recall" },
 ];
 ---
 
@@ -21,13 +18,13 @@ const metrics = [
           <svg width="23" height="23" viewBox="0 0 24 24" fill="var(--k-marker)" aria-hidden="true">
             <path d="M2 13h4v8H2zm8-6h4v14h-4zm8-5h4v19h-4z" />
           </svg>
-          Benchmarks
+          CodeReviewBench
           <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
             <path d="M3 15 15 3M4 3h11v11" />
           </svg>
         </a>
       </h2>
-      <p>{BENCHMARK_META.model} · {BENCHMARK_META.prCount} PRs</p>
+      <p>GPT-6.3 Astra · {count} PRs</p>
     </div>
     <dl>
       {metrics.map((metric) => (
@@ -48,7 +45,7 @@ const metrics = [
 
   .results {
     display: grid;
-    grid-template-columns: 1.3fr 4fr;
+    grid-template-columns: 1.5fr 4fr;
     align-items: end;
     padding-block: 2.1rem;
   }
@@ -79,7 +76,7 @@ const metrics = [
     display: flex;
     flex-direction: column-reverse;
     justify-content: flex-end;
-    padding-left: clamp(1.5rem, 3.6vw, 3.4rem);
+    padding-left: clamp(1rem, 2.4vw, 2.5rem);
     border-left: 1px solid var(--k-line);
   }
 

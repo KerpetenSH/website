@@ -17,6 +17,23 @@ models:
 
 Run `kerpeten init` to generate it interactively, then commit `.kerpeten.yml` so the team shares one configuration.
 
+### ChatGPT example
+
+Kerpeten uses this pairing for its own reviews. Run `kerpeten auth login` and check `kerpeten auth status --models` for availability before choosing these models. The [benchmark](https://kerpeten.sh/benchmarks/) reports the cost and accuracy of each judge separately.
+
+```yaml
+models:
+  reviewer:
+    provider: chatgpt
+    model: gpt-6.3-astra
+  judge:
+    provider: chatgpt
+    model: gpt-6-luna
+    effort: max
+limits:
+  max_judge_parallel: 3
+```
+
 ## Settings overview
 
 | Key | Purpose | Default |
@@ -73,7 +90,7 @@ Keys and trusted endpoints are verified before any model is called.
 | `model` | Provider model ID |
 | `max_output_tokens` | Optional, `1–1000000` (not allowed for `chatgpt`) |
 | `context_window` | Optional, `16000–10000000` tokens (overrides provider lookup / 200k default) |
-| `effort` | Optional: `low`, `medium`, `high` (`chatgpt` also accepts `xhigh`, `max`) |
+| `effort` | Optional: `low`, `medium`, `high` (`chatgpt` and Anthropic `claude-haiku-5-5` also accept `xhigh`, `max`) |
 | `base_url`, `api_key_env` | Optional, for [another endpoint](#another-endpoint) (not allowed for `chatgpt`) |
 
 - **Omitting `max_output_tokens`:** OpenAI/OpenRouter send no cap; Anthropic uses its known model limit (required when using a custom `base_url` or unknown Anthropic model ID).
