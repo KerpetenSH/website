@@ -86,6 +86,7 @@ const kodus = results.find((row) => row.id === "kodus")!;
         </table>
       </div>
       <p class="readout"><strong>The trade-off</strong> · Kerpeten found {luna.matched - kodus.matched} more known bugs than Kodus and produced {luna.comments - kodus.comments} more comments. Kodus had the highest precision at {format(kodus.precision)}%. PR-Agent cost the least.</p>
+      <p class="muted cost-note">We estimated costs from reported token usage at <a href={`${BENCHMARK_SOURCE_URL}/blob/${revision}/pricing.json`}>fixed API rates</a>, excluding external scoring.</p>
     </section>
 
     <section class="bench-section" id="judges" aria-labelledby="judge-heading">
@@ -138,23 +139,18 @@ const kodus = results.find((row) => row.id === "kodus")!;
       <div class="method">
         <div>
           <h3>Dataset and scope</h3>
-          <p>Our starting point was one GPT-6.3 Astra run per tool per PR on <a href={snapshot}>CodeReviewBench v3, light-30-gold-v9</a>. Kerpeten’s developers had seen these PRs in an earlier dataset revision. Results describe this sample. We did not test generalization to unseen PRs.</p>
-          <p>Our comparison uses a different scorer from the <a href="https://codereviewbench.com/leaderboard">official leaderboard</a>, which ranks models inside Kodus. The scores belong to separate evaluations.</p>
+          <p>We tested four tools on the same 30 pull requests from <a href={snapshot}>CodeReviewBench v3, light-30-gold-v9</a>. The five projects contributed six PRs each, with 245 known bugs in total.</p>
+          <p>We had seen these PRs in an earlier dataset. Our results cover this sample and use a different scorer from the <a href="https://codereviewbench.com/leaderboard">official leaderboard</a>.</p>
         </div>
         <div>
           <h3>Tools and versions</h3>
-          <p>Kerpeten <a href="https://github.com/KerpetenSH/kerpeten/commit/42b6fd2558bd623da22d313b585eada6991028c8">42b6fd2</a> used reviewer v17, judge v19 and a summary threshold of 30, before the 0.13.0 release fixes. The other tools were Open Code Review 1.14.11, Kodus 00d2e18 in normal mode and PR-Agent 0.51.0 in local review mode.</p>
-          <p>The comparison uses Kerpeten’s Luna Max verification of the saved Astra candidates and the three other tools’ original Astra runs via ChatGPT. The judge table includes the original Kerpeten run with Astra in every role. Local adapters routed Kodus and PR-Agent requests. The tools received the change, title and description. Only the external matcher saw the reference list.</p>
+          <p>Each tool reviewed each PR once with GPT-6.3 Astra via ChatGPT. The pre-release build of Kerpeten <a href="https://github.com/KerpetenSH/kerpeten/commit/42b6fd2558bd623da22d313b585eada6991028c8">42b6fd2</a> used reviewer v17, judge v19 and a summary threshold of 30. Luna Max verified the saved candidates before Astra’s final check.</p>
+          <p>We used Open Code Review 1.14.11, Kodus 00d2e18 in normal mode and PR-Agent 0.51.0 in local mode. Kodus and PR-Agent used local adapters.</p>
         </div>
         <div>
           <h3>Scoring</h3>
-          <p>GPT-6.2 Sol at medium effort matched final comments without tool names. Matches require the same issue at the same location. A known bug counts at most once per tool. Valid observations outside the reference set earn no credit.</p>
-          <p>We pooled counts across PRs. F2 on a 100-point scale equals <code>500 × matches / (4 × known bugs + comments)</code>. A single run cannot establish whether small differences will repeat.</p>
-        </div>
-        <div>
-          <h3>Costs and retries</h3>
-          <p>The Kerpeten estimate includes the original review, Luna Max verification and the Astra final check. Estimates use reported tokens and <a href={`${BENCHMARK_SOURCE_URL}/blob/${revision}/pricing.json`}>pinned API rates</a>. They exclude external matching and unreported usage. We used Sol 6.1 rates as a proxy for Sol 6.2. ChatGPT subscription billing differs.</p>
-          <p>20 Open Code Review runs resumed after rate limits. Five final reports recorded seven subrequest errors. Kodus completed one PR after a rejected request. One Luna decision was retried. Only final results counted.</p>
+          <p>Only the external scorer, GPT-6.2 Sol at medium effort, saw the reference bugs. We hid tool names and counted each bug once per tool when a comment matched both the issue and its location.</p>
+          <p>We pooled counts across all 30 PRs. F2 gives more weight to recall. On a 100-point scale, the formula is <code>500 × matches / (4 × known bugs + comments)</code>.</p>
         </div>
       </div>
       <p class="links"><a href="/benchmarks/results.json" download="kerpeten-astra-luna-30.json">Download all measurements ↓</a></p>

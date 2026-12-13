@@ -70,11 +70,15 @@
 .project summary span { font-size: .95rem; color: var(--k-muted); }
 .project .pr-table tbody th { min-width: 16rem; white-space: normal; font-weight: 480; }
 .project tfoot { font-weight: 700; }
-.method { grid-template-columns: 1fr 1fr; gap: 2rem 3rem; margin-top: 2rem; }
+.bench .cost-note { margin-top: .65rem; font-size: .92rem; }
+.method { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; margin-top: 2rem; }
 .method p { margin-top: .85rem; }
 .method code { font-size: .9em; }
+@media (max-width: 58rem) {
+  .method { grid-template-columns: 1fr; max-width: 42rem; }
+}
 @media (max-width: 48rem) {
-  .bench-hero, .method { grid-template-columns: 1fr; }
+  .bench-hero { grid-template-columns: 1fr; }
   .score-stamp { padding: .25rem 0 .25rem 1.25rem; border-left: 3px solid var(--accent); }
   .big-score { font-size: 4.3rem; }
   .bench .bar { grid-template-columns: 1fr auto; gap: .4rem; }
