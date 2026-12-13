@@ -21,19 +21,19 @@ bun run dev
 
 | Address | File |
 | --- | --- |
-| `/` | `src/pages/index.astro`, the start page; its background is `src/components/CodeField.astro`, its visuals are `BenchmarkSpotlight.astro` (benchmark comparison), `ReviewFlow.astro` (how a review runs), `PipelineRuns.astro` (three runs of a pipeline) and `FeatureGrid.astro` in the same folder, and `SetupSteps.astro` shows the three steps of a pipeline setup |
+| `/` | `src/pages/index.astro`, the start page. Its visuals include `src/components/ReviewStack.astro` (opening illustration), `BenchmarkSpotlight.astro` (benchmark summary), `ReviewFlow.astro` (how a review runs), `PipelineRuns.astro` (three runs of a pipeline) and `FeatureGrid.astro` in the same folder, and `SetupSteps.astro` shows the three steps of a pipeline setup |
 | `/benchmarks/` | `src/pages/benchmarks.astro`, the benchmark report and 30-PR breakdown backed by `src/data/benchmarks.ts` and `src/styles/benchmarks.css` |
 | `/docs/` | `src/content/docs/docs/index.md`, the Getting started page |
 | `/docs/<name>/` | `src/content/docs/docs/<name>.md`, or `<name>/index.md` |
 | `/llms.txt`, `/llms-full.txt`, `/raw/...` | Written by `scripts/generate-llms.ts` before every build; not in git |
 
-The docs have four sections: Kerpeten, CI/CD, harness-kit and API. `DOC_SECTIONS` in `src/navigation.ts` lists the pages of each one in order. The sidebar, the links of the start page and `llms.txt` are all built from that list. The start page also shows the `summary` of a section.
+The docs have four sections: Kerpeten, CI/CD, harness-kit and API. `DOC_SECTIONS` in `src/navigation.ts` lists the pages of each one in order. The sidebar, the links of the start page and `llms.txt` are all built from that list. The top navigation calls the Kerpeten section Docs.
 
 The look is in four files: `src/styles/tokens.css` (the colors and the two fonts, for both themes), `src/styles/backdrop.css` (the grain and the glow behind every page), `src/styles/landing.css` (the start page) and `src/styles/docs.css` (the docs).
 
-The fonts are Hanken Grotesk for text and headings and Commit Mono for code, both from Fontsource. Headings use the text font at weight 650; there is no separate heading font.
+The fonts are Hanken Grotesk for text and headings and Commit Mono for code, both from Fontsource. Headings use the text font.
 
-The start page has a drawn background: a sheet of code that goes into the distance, with some lines marked in orange. `src/components/CodeField.astro` draws it on a canvas with its own script and no library. It takes its colors from `tokens.css`, stops when it is off screen, and stands still with `prefers-reduced-motion`.
+The homepage opens with an inline SVG showing the diff, reviewer and judge. Behind the closing install command, a sheet of code recedes into the distance with some lines marked in orange. `src/components/CodeField.astro` draws it on a canvas with its own script and no library. It takes its colors from `tokens.css`, stops when it is off screen, and stands still with `prefers-reduced-motion`.
 
 ## Change or add a docs page
 

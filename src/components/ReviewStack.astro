@@ -1,0 +1,200 @@
+---
+// Each layer has the same 300 × 300 drawing area, projected onto the isometric plane.
+const plane = "matrix(.88 .42 -.88 .42 0 -126)";
+const rows = [
+  [0, 34, 22, 50, 12],
+  [1, 20, 46, 26, 32, 14],
+  [1, 23, 16, 50],
+  [2, 54, 38, 14, 26],
+  [2, 32, 18, 36, 42],
+  [1, 18],
+  [1, 26, 54, 30, 14, 42],
+  [2, 36, 24, 16, 38],
+  [2, 18, 42, 28, 12, 24],
+  [1, 32, 12],
+  [0, 14],
+];
+const labels = ["Diff", "Reviewer", "Judge"];
+---
+
+<svg class="stack" viewBox="0 0 660 566" role="img" aria-labelledby="stack-title">
+  <title id="stack-title">A code diff passes through the reviewer and then the judge</title>
+  <defs>
+    <linearGradient id="glass" x2="0.85" y2="1">
+      <stop stop-color="var(--glass-high)" />
+      <stop offset=".55" stop-color="var(--glass-low)" stop-opacity=".94" />
+      <stop offset="1" stop-color="var(--glass-high)" stop-opacity=".88" />
+    </linearGradient>
+    <linearGradient id="bevel">
+      <stop stop-color="var(--edge)" />
+      <stop offset=".025" stop-color="var(--glass-high)" />
+      <stop offset=".46" stop-color="var(--edge)" />
+      <stop offset=".5" stop-color="var(--glass-high)" />
+      <stop offset=".54" stop-color="var(--edge)" />
+      <stop offset=".98" stop-color="var(--glass-low)" />
+      <stop offset="1" stop-color="var(--edge)" />
+    </linearGradient>
+    <linearGradient id="ember" x2=".25" y2="1">
+      <stop stop-color="#ff4800" />
+      <stop offset=".65" stop-color="#ff6023" />
+      <stop offset="1" stop-color="#ff9e62" />
+    </linearGradient>
+    <linearGradient id="rim">
+      <stop stop-color="#f4450b" />
+      <stop offset=".03" stop-color="#ff9162" />
+      <stop offset=".08" stop-color="#ff5616" />
+      <stop offset=".46" stop-color="#ff3c00" />
+      <stop offset=".5" stop-color="#ffb383" />
+      <stop offset=".54" stop-color="#e53b05" />
+      <stop offset=".96" stop-color="#ff5917" />
+      <stop offset="1" stop-color="#ff9e62" />
+    </linearGradient>
+    <pattern id="mesh" width="9" height="9" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r="1.05" />
+    </pattern>
+    <filter id="soft" x="-40%" y="-60%" width="180%" height="220%">
+      <feGaussianBlur stdDeviation="18" />
+    </filter>
+    <path id="plate" d="M-248 -8 -16 -118Q0 -126 16 -118L248 -8Q264 0 248 8L16 118Q0 126 -16 118L-248 8Q-264 0 -248 -8Z" />
+    <path id="lip" d="M-256 0Q-256 4 -248 8L-16 118Q0 126 16 118L248 8Q256 4 256 0V10Q256 14 248 18L16 128Q0 136 -16 128L-248 18Q-256 14 -256 10Z" />
+    <g id="sheet" stroke="var(--edge)" stroke-width="1">
+      <use href="#lip" fill="url(#bevel)" />
+      <use href="#plate" fill="url(#glass)" />
+      <use href="#plate" transform="scale(.974)" fill="none" stroke="white" opacity=".65" />
+    </g>
+  </defs>
+
+  <g transform="translate(285 146)">
+    <!-- Projection lines continue past the faces of the stack. -->
+    <g fill="none" stroke="var(--k-muted)" stroke-width=".85" opacity=".46">
+      <path d="M-298 16 0-126 298 16M-298 244 0 386 298 244M0-145V-126M0 386V411" stroke-dasharray="4 5" />
+      <path d="M-250-77h16m-8-8v16M-250 343h16m-8-8v16M228-77h16m-8-8v16M228 343h16m-8-8v16" />
+    </g>
+
+    <g transform="translate(0 260)">
+      <use href="#plate" transform="translate(0 25) scale(.94)" fill="#151210" opacity=".27" filter="url(#soft)" />
+      <use href="#sheet" />
+      <g transform={plane}>
+        <rect x="15" y="15" width="270" height="270" rx="10" fill="url(#mesh)" opacity=".17" />
+        <g stroke="var(--k-muted)" fill="none" stroke-width="2" opacity=".85">
+          {[0, 1, 2].map((i) => (
+            <g transform={`translate(76 ${159 + i * 39})`}>
+              <rect width="26" height="26" rx="6" fill="var(--glass-high)" />
+              <path d="M6 13l5 5L22 6" stroke-width="3" />
+              <path d={`M44 7h${i === 1 ? 90 : 125}M44 19h${i === 1 ? 68 : 82}`} stroke-width="5" opacity=".62" />
+            </g>
+          ))}
+        </g>
+      </g>
+      <use href="#plate" transform="translate(0 -35) scale(.91)" fill="#ff5616" opacity=".35" filter="url(#soft)" />
+    </g>
+
+    {[-232, 232].map((x) => (
+      <g transform={`translate(${x} 10)`}>
+        <path d="M0 0V251" stroke="var(--k-muted)" opacity=".46" stroke-dasharray="3 4" />
+        <circle class="signal" r="3.5" fill="#ff531c" />
+      </g>
+    ))}
+
+    <g transform="translate(0 130)">
+      <use href="#plate" fill="#ff541a" filter="url(#soft)" opacity=".52" />
+      <use href="#lip" fill="url(#rim)" stroke="#ed480c" />
+      <use href="#plate" fill="url(#ember)" stroke="#ff6426" />
+      <use href="#plate" transform="scale(.976)" fill="none" stroke="#ffcfad" />
+      <g transform={plane}>
+        <rect x="12" y="12" width="276" height="276" rx="14" fill="url(#mesh)" opacity=".1" />
+        {[false, true].map((mirror) => (
+          <g transform={mirror ? "matrix(0 1 1 0 0 0)" : undefined} fill="none" stroke="#fff" stroke-width="1.5" opacity=".76">
+            <path d="M16 60H50L140 150M22 99H56L124 167H140M16 149H86L124 187H140M38 182H85L110 207H140M18 240H72L85 227H140M54 284H97L140 241M250 174H284M250 205H272M250 231H261L285 255" />
+            <circle cx="22" cy="99" r="4" fill="#fff" />
+            <circle cx="38" cy="182" r="4" fill="#fff" />
+          </g>
+        ))}
+        <rect x="140" y="140" width="110" height="110" rx="20" stroke="#ffb98e" stroke-width="2" fill="#fb490b" />
+        <g transform="rotate(-45 195 195) translate(131 131) scale(.25)" fill="none" stroke="#fff" stroke-width="37" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M236 98 152 181 256 285 314 418M276 98 360 181 256 285 198 418" />
+          <circle cx="256" cy="181" r="31" stroke="none" fill="#fff" />
+        </g>
+      </g>
+    </g>
+
+    <use href="#sheet" />
+    <g transform={plane} fill="var(--k-muted)">
+      {[32, 47, 62].map((x) => <circle cx={x} cy="28" r="4.5" />)}
+      <path d="M20 45H280M55 45V278" fill="none" stroke="var(--edge)" />
+      <path d="M239 21l-8 7 8 7m19-14 8 7-8 7m-6-17-7 20" fill="none" stroke="currentColor" stroke-width="3" />
+      {rows.map(([indent, ...tokens], index) => {
+        const marked = index === 3 || index === 7;
+        let x = 70 + (indent ?? 0) * 15;
+        return (
+          <g transform={`translate(0 ${63 + index * 20})`}>
+            {marked && <rect x="20" y="-9" width="260" height="19" rx="2" fill="#ff5819" />}
+            <path d={marked ? "M32 0h11m-5.5-5.5v11" : "M33 0h9"} stroke={marked ? "#fff" : "var(--edge)"} stroke-width="3" />
+            {tokens.map((length, i) => {
+              const start = x;
+              x += length + 6;
+              return <rect x={start} y="-3.5" width={length} height="7" rx="1.5" fill={marked ? "white" : "currentColor"} opacity={marked ? .95 : .28 + ((index + i) % 3) * .15} />;
+            })}
+          </g>
+        );
+      })}
+    </g>
+
+    {labels.map((label, index) => (
+      <g transform={`translate(188 ${index * 130 + 37})`}>
+        <path d="M0 0H48L77 -29H94" fill="none" stroke="var(--k-muted)" />
+        <circle r="4.5" fill="#ff5819" stroke="white" stroke-width="1.5" />
+        <text x="103" y="-24">{label}</text>
+      </g>
+    ))}
+  </g>
+</svg>
+
+<style>
+  .stack {
+    --glass-high: #fff;
+    --glass-low: #e6e7e8;
+    --edge: #999da1;
+    width: 103%;
+    height: auto;
+    overflow: visible;
+    margin-left: 1%;
+  }
+
+  :global([data-theme="dark"]) .stack {
+    --glass-high: #41444a;
+    --glass-low: #1b1d20;
+    --edge: #797d83;
+  }
+
+  text {
+    font: 16px var(--k-font-mono);
+    fill: currentColor;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .signal {
+      animation: descend 3s linear infinite;
+    }
+
+    @keyframes descend {
+      0% { opacity: 0; }
+      12%, 88% { opacity: 1; }
+      100% {
+        opacity: 0;
+        transform: translateY(251px);
+      }
+    }
+  }
+
+  @media (max-width: 58rem) {
+    .stack {
+      width: min(105%, 33rem);
+      margin-left: 0;
+    }
+
+    text {
+      font-size: 19px;
+    }
+  }
+</style>

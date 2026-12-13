@@ -116,7 +116,7 @@ const outStrands = findings.map((finding, index) => ({
 ---
 
 <figure class="flow" data-flow>
-  <svg viewBox="23 46 1154 300" role="img" aria-labelledby="flow-title flow-desc">
+  <svg class="flow-wide" viewBox="23 46 1154 300" role="img" aria-labelledby="flow-title flow-desc">
     <title id="flow-title">How a review runs</title>
     <desc id="flow-desc">
       The lines of a change run into the reviewer. Six findings come out. One points to a line that does not exist and
@@ -256,6 +256,54 @@ const outStrands = findings.map((finding, index) => ({
         </g>
       ))
     }
+  </svg>
+
+  <svg class="flow-compact" viewBox="0 0 350 250" role="img" aria-labelledby="compact-title compact-desc">
+    <title id="compact-title">How the judge scores review findings</title>
+    <desc id="compact-desc">
+      One finding points to a missing line and is dropped. Of the five the judge checks, two are posted inline,
+      two go into the summary and one is stored.
+    </desc>
+    <g class="flow-station">
+      <text x="2" y="18">Reviewer</text>
+      <text x="120" y="18" text-anchor="middle">Judge</text>
+      <line x1="120" x2="120" y1="31" y2="246" />
+      <circle cx="30" cy="137" r="6" />
+    </g>
+    {
+      findings.map((finding) => {
+        const y = finding.y - 78;
+        const dropped = finding.end === "dropped";
+        const path = dropped
+          ? `M30 137Q30 ${y + 30} 64 ${y + 30}`
+          : `M30 137C64 137 62 ${y} 120 ${y}C152 ${y} 151 ${finding.targetY - 78} 178 ${finding.targetY - 78}`;
+
+        return (
+          <>
+            <path class={`flow-strand flow-finding flow-end-${finding.end}`} d={path} />
+            <path class="flow-pulse flow-pulse-finding" pathLength="100" d={path} />
+            {dropped ? (
+              <g class="flow-dropped">
+                <circle cx="68" cy={y + 30} r="4" />
+                <text x="2" y={y + 54}>no such line</text>
+              </g>
+            ) : (
+              <g class={`flow-verdict flow-verdict-${finding.end}`}>
+                <circle cx="120" cy={y} r="5" />
+                <text x="132" y={y - 7}>{finding.score}</text>
+              </g>
+            )}
+          </>
+        );
+      })
+    }
+    {targets.map((target) => (
+      <g class={`flow-target flow-target-${target.key}`} transform={`translate(178 ${target.y - 78})`}>
+        <rect y="-24" width="171" height="48" rx="6" />
+        <text class="flow-target-name" x="12" y="-3">{target.name}</text>
+        <text class="flow-target-rule" x="12" y="14">{target.rule}</text>
+      </g>
+    ))}
   </svg>
 </figure>
 
@@ -468,15 +516,19 @@ const outStrands = findings.map((finding, index) => ({
     }
   }
 
+  .flow .flow-compact {
+    display: none;
+  }
+
   @media (max-width: 46rem) {
-    .flow {
-      overflow-x: auto;
-      scrollbar-width: thin;
+    .flow .flow-wide {
+      display: none;
     }
 
-    .flow svg {
-      width: 46rem;
-      max-width: none;
+    .flow .flow-compact {
+      display: block;
+      max-width: 28rem;
+      margin-inline: auto;
     }
   }
 
