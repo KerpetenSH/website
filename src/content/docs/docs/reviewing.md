@@ -15,6 +15,10 @@ kerpeten review --mr 12
 Kerpeten writes comments to GitHub pull requests and GitLab merge requests. Backend reporting is not wired yet. See also [PR and MR comments](/docs/comments/) and [Judge, output and large diffs](/docs/output/).
 :::
 
+## Follow-up checks
+
+Starting in 0.13.0, the reviewer reuses its session to revisit changed ranges without a finding and look for independent failures. These checks use the existing diff and reads, share the reviewer deadline and consume additional model tokens. If a follow-up fails, the report marks the review as partial and retains the first-pass findings. The [final comment check](/docs/output/#final-comment-check) runs after scoring.
+
 ## What is reviewed
 
 Kerpeten reviews the diff from your branch's base commit to `HEAD` (excluding later commits merged into the base branch):
@@ -34,7 +38,7 @@ Commit tracked changes before reviewing:
 Mechanical files are excluded from the diff (`lockfile`, `minified`, `snapshot`, `generated`, `binary`). Customize them with [`ignore` and `include`](/docs/configuration/#skipped-files) in `.kerpeten.yml`.
 
 ```text
-review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v12
+review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v17
 skipped files: 3
   bun.lock (lockfile)
   logo.png (binary)

@@ -14,6 +14,12 @@ After the reviewer finishes, Kerpeten filters invalid findings, checks each rema
 
 When no findings survive the filter, the judge is skipped. If a single-session judge fails mid-run, remaining findings get `judge_error` while completed verdicts are kept.
 
+### Final comment check
+
+Starting in 0.13.0, the judge checks each claim without seeing the proposed fix. After scoring, the reviewer model checks the proposed comments together in a fresh session with no tools. It receives the change description, the verified reports, and the judge’s evidence and rationale. This adds a separate `judge` usage entry under the reviewer’s model. Add all usage entries when calculating cost.
+
+A comment can move to `stored` with `audit_reason` set to `preference` or `incidental`. Scores, verdicts, verified rule violations, and questions for the author stay intact. The check skips incomplete reviews. If the check fails, exceeds its input limit or runs out of time, Kerpeten logs the reason and keeps the scored comments.
+
 ### What the judge marks
 
 The judge marks objective facts; Kerpeten derives [`score`](/docs/configuration/#scoring) and `priority` deterministically:
@@ -52,7 +58,7 @@ Supporting fields: `trigger_condition` (for `unusual`), `open_question` (for `un
 ## Output
 
 ```text
-review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v12
+review: 524f2b14fb27..69435fefd9f2, 2 changed files, prompt reviewer v17
 findings: 4
 - src/flows/partialRefund.ts:10-10 [bug] The handling fee is not rounded down to whole cents.
   verdict verified, impact broken, trigger normal, fix_effort easy, origin introduced, priority P1, score 75, action inline
