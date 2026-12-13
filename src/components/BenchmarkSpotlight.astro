@@ -1,12 +1,12 @@
 ---
-import { astra, count, results } from "../data/benchmarks.ts";
+import { costPerPR, count, luna, results } from "../data/benchmarks.ts";
 import { BENCHMARKS_URL } from "../navigation.ts";
 
 const metrics = [
-  { value: `#${results.findIndex((row) => row.id === "kerpeten") + 1}`, total: results.length, label: "By F2 in our test" },
-  { value: astra.f2.toFixed(2), label: "F2 score" },
-  { value: astra.matched, total: astra.references, label: "Known bugs found" },
-  { value: `${astra.recall.toFixed(2)}%`, label: "Recall" },
+  { value: `#${results.findIndex((row) => row.id === luna.id) + 1}`, total: results.length, label: "By F2 in our test" },
+  { value: luna.f2.toFixed(2), label: "F2 score" },
+  { value: luna.matched, total: luna.references, label: "Known bugs found" },
+  { value: `$${costPerPR.toFixed(2)}`, label: "Est. cost per PR" },
 ];
 ---
 
@@ -24,7 +24,7 @@ const metrics = [
           </svg>
         </a>
       </h2>
-      <p>GPT-6.3 Astra · {count} PRs</p>
+      <p>Astra + Luna Max · {count} PRs</p>
     </div>
     <dl>
       {metrics.map((metric) => (

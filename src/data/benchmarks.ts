@@ -1,14 +1,14 @@
 import cases from "./astra-30.json";
 
 export const tools = [
-  { id: "kerpeten", name: "Kerpeten" },
+  { id: "luna", name: "Kerpeten" },
   { id: "ocr", name: "Open Code Review" },
   { id: "kodus", name: "Kodus" },
   { id: "prAgent", name: "PR-Agent" },
 ] as const;
 
 export const judges = [
-  { id: "kerpeten", name: "GPT-6.3 Astra" },
+  { id: "astra", name: "GPT-6.3 Astra" },
   { id: "sol", name: "GPT-6.2 Sol" },
   { id: "luna", name: "GPT-6 Luna Max" },
 ] as const;
@@ -42,6 +42,7 @@ export const projects = [...new Set(cases.map((row) => row.project))].map((name)
   return { name, sample, scores: tools.map((tool) => score(tool, sample)) };
 });
 export const count = cases.length;
+export const costPerPR = luna.cost / count;
 export const candidates = cases.reduce((sum, row) => sum + row.candidates, 0);
 export const saving = 100 * (1 - luna.cost / astra.cost);
 export const revision = "69b24c1ceacbd5d222116c18474f2d93747fa0a4";

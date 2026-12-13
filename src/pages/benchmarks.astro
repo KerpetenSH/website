@@ -1,6 +1,6 @@
 ---
 import Page from "../layouts/Page.astro";
-import { astra, candidates, count, luna, projects, results, revision, saving, sol, tools } from "../data/benchmarks.ts";
+import { astra, candidates, costPerPR, count, luna, projects, results, revision, saving, sol, tools } from "../data/benchmarks.ts";
 import { BENCHMARK_SOURCE_URL } from "../navigation.ts";
 import "../styles/benchmarks.css";
 
@@ -17,28 +17,29 @@ const ranking = metrics.map(({ key, title, note }) => {
   return { key, title, note, rows, max };
 });
 const format = (n: number) => n.toFixed(2);
-const points = format(astra.f2 - results[1].f2);
+const points = format(luna.f2 - results[1].f2);
+const kodus = results.find((row) => row.id === "kodus")!;
 ---
 
 <Page
   title="CodeReviewBench results across four review tools | Kerpeten"
-  description={`Kerpeten scored ${format(astra.f2)} F2 and found ${astra.matched} of ${astra.references} known bugs in our four-tool test on 30 CodeReviewBench pull requests with GPT-6.3 Astra.`}
+  description={`With GPT-6.3 Astra and GPT-6 Luna Max, Kerpeten scored ${format(luna.f2)} F2 at an estimated $${format(costPerPR)} per PR in our four-tool CodeReviewBench comparison.`}
   image="/astra-benchmark.png"
 >
   <div class="bench wrap">
     <header class="bench-hero">
       <div>
         <p class="overline"><span></span> Kerpeten’s own benchmark · 13 Dec 2026</p>
-        <h1>Four review tools.<br />One model.</h1>
+        <h1>Four review tools.<br />{count} pull requests.</h1>
         <p class="lede">
-          Kerpeten scored highest on F2 across the four tools we tested with GPT-6.3 Astra.
-          It found <strong>{astra.matched} of {astra.references} known bugs</strong> in {count} pull requests from CodeReviewBench.
+          Kerpeten ranked first on F2 in our CodeReviewBench comparison.
+          With Astra reviewing and Luna Max judging, it found <strong>{luna.matched} of {luna.references} known bugs</strong> at an estimated <strong>${format(costPerPR)} per PR</strong>.
         </p>
-        <p class="links"><a href="#method">How we measured</a><a href="/benchmarks/results.json" download="kerpeten-astra-30.json">Download results ↓</a></p>
+        <p class="links"><a href="#method">How we measured</a><a href="/benchmarks/results.json" download="kerpeten-astra-luna-30.json">Download results ↓</a></p>
       </div>
       <div class="score-stamp">
         <div class="overline">Kerpeten · F2 score</div>
-        <div class="big-score">{format(astra.f2)}</div>
+        <div class="big-score">{format(luna.f2)}</div>
         <p>+{points} points over {results[1].name}</p>
       </div>
     </header>
@@ -53,13 +54,14 @@ const points = format(astra.f2 - results[1].f2);
           ))}
         </fieldset>
       </div>
+      <p class="muted setup">All four tools used GPT-6.3 Astra for review. For Kerpeten, we ran GPT-6 Luna Max on Astra’s saved findings and used Astra for the final check. <a href="#judges">Compare judges</a>.</p>
       <div aria-live="polite">
         {ranking.map(({ key, title, note, rows, max }) => (
           <figure data-chart={key} hidden={key !== "f2"}>
             <figcaption><b>{title}</b> · {title === "Cost" ? "USD" : "0–100"}</figcaption>
             <ol>
               {rows.map((row) => (
-                <li class:list={["bar", { primary: row.id === "kerpeten" }]}>
+                <li class:list={["bar", { primary: row.id === luna.id }]}>
                   <span>{row.name}</span>
                   <div class="track" aria-hidden="true"><div style={`width:${row[key] * 100 / max}%`}></div></div>
                   <strong>{key === "cost" && "$"}{format(row[key])}{(key === "precision" || key === "recall") && "%"}</strong>
@@ -75,7 +77,7 @@ const points = format(astra.f2 - results[1].f2);
           <thead><tr><th scope="col">Tool</th><th scope="col">F2</th><th scope="col">Bugs found</th><th scope="col">Comments</th><th scope="col">Recall</th><th scope="col">Precision</th><th scope="col">Est. cost</th></tr></thead>
           <tbody>
             {results.map((row) => (
-              <tr class:list={{ primary: row.id === "kerpeten" }}>
+              <tr class:list={{ primary: row.id === luna.id }}>
                 <th scope="row">{row.name}</th><td>{format(row.f2)}</td><td>{row.matched}</td><td>{row.comments}</td>
                 <td>{format(row.recall)}%</td><td>{format(row.precision)}%</td><td>${format(row.cost)}</td>
               </tr>
@@ -83,18 +85,18 @@ const points = format(astra.f2 - results[1].f2);
           </tbody>
         </table>
       </div>
-      <p class="readout"><strong>The trade-off</strong> · Kerpeten found 39 more known bugs than Kodus and produced 168 more comments. Kodus had the highest precision at 71.81%. PR-Agent cost the least.</p>
+      <p class="readout"><strong>The trade-off</strong> · Kerpeten found {luna.matched - kodus.matched} more known bugs than Kodus and produced {luna.comments - kodus.comments} more comments. Kodus had the highest precision at {format(kodus.precision)}%. PR-Agent cost the least.</p>
     </section>
 
-    <section class="bench-section" aria-labelledby="judge-heading">
-      <p class="overline">Separate experiment · {candidates} fixed candidates</p>
-      <h2 id="judge-heading">What changes with a different judge?</h2>
-      <p class="intro">We kept Astra’s original candidates and final check, then changed the model that verified each claim. With Luna Max, the estimated cost fell <strong>{saving.toFixed(1)}%</strong> and F2 fell {format(astra.f2 - luna.f2)} points. The all-Astra row is the original run.</p>
+    <section class="bench-section" id="judges" aria-labelledby="judge-heading">
+      <p class="overline">Kerpeten · {candidates} fixed candidates</p>
+      <h2 id="judge-heading">Why we chose Luna Max</h2>
+      <p class="intro">Luna Max cut the estimated cost by <strong>{saving.toFixed(1)}%</strong> compared with using Astra throughout. It matched one fewer known bug and scored {format(astra.f2 - luna.f2)} F2 points lower. We reused Astra’s original candidates for each judge and ran the final check with Astra.</p>
       <div class="scroll" tabindex="0" role="region" aria-label="Comparison of three Kerpeten judges">
         <table>
           <thead><tr><th scope="col">Kerpeten judge</th><th scope="col">F2</th><th scope="col">Bugs found</th><th scope="col">Comments</th><th scope="col">Precision</th><th scope="col">Est. cost</th><th scope="col">Per PR</th></tr></thead>
           <tbody>
-            {[astra, sol, luna].map((row) => (
+            {[luna, sol, astra].map((row) => (
               <tr class:list={{ primary: row.id === "luna" }}>
                 <th scope="row">{row.name}</th><td>{format(row.f2)}</td><td>{row.matched}</td><td>{row.comments}</td>
                 <td>{format(row.precision)}%</td><td>${format(row.cost)}</td><td>${format(row.cost / count)}</td>
@@ -107,7 +109,7 @@ const points = format(astra.f2 - results[1].f2);
     </section>
 
     <section class="bench-section" aria-labelledby="projects-heading">
-      <p class="overline">Same-model comparison · {projects.length} projects</p>
+      <p class="overline">Astra + Luna Max · {projects.length} projects</p>
       <h2 id="projects-heading">Explore all {count} pull requests</h2>
       <p class="intro">Kerpeten led on F2 in each project. Open a project to see the number of reference bugs each tool matched per PR. Each project score pools its six reviews.</p>
       {projects.map(({ name, sample, scores }) => (
@@ -136,13 +138,13 @@ const points = format(astra.f2 - results[1].f2);
       <div class="method">
         <div>
           <h3>Dataset and scope</h3>
-          <p>We ran each tool once per PR on <a href={snapshot}>CodeReviewBench v3, light-30-gold-v9</a>. Kerpeten’s developers had seen these PRs in an earlier dataset revision. Results describe this sample. We did not test generalization to unseen PRs.</p>
+          <p>Our starting point was one GPT-6.3 Astra run per tool per PR on <a href={snapshot}>CodeReviewBench v3, light-30-gold-v9</a>. Kerpeten’s developers had seen these PRs in an earlier dataset revision. Results describe this sample. We did not test generalization to unseen PRs.</p>
           <p>Our comparison uses a different scorer from the <a href="https://codereviewbench.com/leaderboard">official leaderboard</a>, which ranks models inside Kodus. The scores belong to separate evaluations.</p>
         </div>
         <div>
           <h3>Tools and versions</h3>
           <p>Kerpeten <a href="https://github.com/KerpetenSH/kerpeten/commit/42b6fd2558bd623da22d313b585eada6991028c8">42b6fd2</a> used reviewer v17, judge v19 and a summary threshold of 30, before the 0.13.0 release fixes. The other tools were Open Code Review 1.14.11, Kodus 00d2e18 in normal mode and PR-Agent 0.51.0 in local review mode.</p>
-          <p>All four used GPT-6.3 Astra via ChatGPT. Local adapters routed Kodus and PR-Agent requests. The tools received the change, title and description. Only the external matcher saw the reference list.</p>
+          <p>The comparison uses Kerpeten’s Luna Max verification of the saved Astra candidates and the three other tools’ original Astra runs via ChatGPT. The judge table includes the original Kerpeten run with Astra in every role. Local adapters routed Kodus and PR-Agent requests. The tools received the change, title and description. Only the external matcher saw the reference list.</p>
         </div>
         <div>
           <h3>Scoring</h3>
@@ -151,11 +153,11 @@ const points = format(astra.f2 - results[1].f2);
         </div>
         <div>
           <h3>Costs and retries</h3>
-          <p>Estimates use reported tokens and <a href={`${BENCHMARK_SOURCE_URL}/blob/${revision}/pricing.json`}>pinned API rates</a>. They exclude external matching and unreported usage. We used Sol 6.1 rates as a proxy for Sol 6.2. ChatGPT subscription billing differs.</p>
+          <p>The Kerpeten estimate includes the original review, Luna Max verification and the Astra final check. Estimates use reported tokens and <a href={`${BENCHMARK_SOURCE_URL}/blob/${revision}/pricing.json`}>pinned API rates</a>. They exclude external matching and unreported usage. We used Sol 6.1 rates as a proxy for Sol 6.2. ChatGPT subscription billing differs.</p>
           <p>20 Open Code Review runs resumed after rate limits. Five final reports recorded seven subrequest errors. Kodus completed one PR after a rejected request. One Luna decision was retried. Only final results counted.</p>
         </div>
       </div>
-      <p class="links"><a href="/benchmarks/results.json" download="kerpeten-astra-30.json">Download all measurements ↓</a><a href="/opus-5-5-gold-v7.json" download>Previous Opus 5.5 results ↓</a></p>
+      <p class="links"><a href="/benchmarks/results.json" download="kerpeten-astra-luna-30.json">Download all measurements ↓</a><a href="/opus-5-5-gold-v7.json" download>Previous Opus 5.5 results ↓</a></p>
     </section>
   </div>
 </Page>
