@@ -41,6 +41,7 @@ export const DOC_SECTIONS: readonly DocSection[] = [
       "docs/harness-kit/sessions",
       "docs/harness-kit/pools",
       "docs/harness-kit/skills",
+      "docs/harness-kit/plugins",
       "docs/harness-kit/models",
       "docs/harness-kit/processes",
       "docs/harness-kit/testing",

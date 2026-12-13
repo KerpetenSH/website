@@ -27,7 +27,7 @@ const llm = AiSdkAdapter.fromSettings({
 | `model` | Yes | Model identifier (empty string throws). |
 | `apiKey` | Yes | API key (empty string throws, except `"chatgpt"` which accepts `""`). |
 | `zdr` | Yes | `true` / `false`. Enforces zero data retention on OpenRouter's default endpoint. |
-| `baseUrl` | No | Custom `http:` or `https:` endpoint URL. |
+| `baseUrl` | No | Custom endpoint URL (passed through to the SDK). |
 | `effort` | No | `"low"`, `"medium"`, `"high"`, `"xhigh"`, or `"max"`. |
 | `maxOutputTokens` | No | Positive integer token cap per request. |
 | `maxRetries` | No | AI SDK retry count (`2` by default). |
@@ -47,17 +47,17 @@ const llm = AiSdkAdapter.fromSettings({
 
 ### OpenAI and local servers
 
-- **Local servers (Ollama, LM Studio, llama.cpp, vLLM):** Setting `baseUrl` (e.g. `http://localhost:11434/v1` for Ollama with any non-empty `apiKey`) switches `openai` to standard Chat Completions without OpenAI-only flags.
+- **Local servers (Ollama, LM Studio, llama.cpp, vLLM):** Setting a custom `baseUrl` (anything other than `https://api.openai.com/v1`, e.g. `http://localhost:11434/v1` for Ollama with any non-empty `apiKey`) switches `openai` to standard Chat Completions without OpenAI-only flags (omit `effort` if a local server rejects `reasoningEffort`).
 - **OpenAI endpoint:** Sends `formatOnEveryCall` so `closingAnswer` avoids an extra final request, plus `reasoningEffort: effort`. GPT-5.6+ places a shared cache breakpoint on the system message; earlier models send `promptCacheKey` per session.
 
 ### Anthropic & OpenRouter
 
-- **Anthropic:** Marks prompt-cache breakpoints on system, context, stable `background`, and latest message. Leaving `maxOutputTokens` unset uses the SDK's known model limit (throws behind a custom `baseUrl`).
-- **OpenRouter:** Pins sessions via `x-session-id`, enforces `zdr: true` on OpenRouter's endpoint, limits tool-message cache marks to stay under Anthropic's 4-mark cap, and rejects `effort: "max"`.
+- **Anthropic:** Marks prompt-cache breakpoints on system, context, stable `background`, and latest message. Leaving `maxOutputTokens` unset uses the SDK's known model limit (throws for unknown models or custom endpoints without `maxOutputTokens`).
+- **OpenRouter:** Pins sessions via `x-session-id`, enforces `zdr: true` when `baseUrl` is omitted, limits tool-message cache marks to stay under Anthropic's 4-mark cap, and rejects `effort: "max"`.
 
 ## ChatGPT plan (`ChatGptAdapter`)
 
-Connects to OpenAI Responses API using an OAuth bearer token from a ChatGPT subscription. Your app handles login/refresh and supplies a `token` callback:
+Connects to OpenAI Responses API using an OAuth bearer token from a ChatGPT subscription. Your app handles login/refresh and supplies a `token` callback (passing `provider: "chatgpt"` without a `ChatGptAdapter` throws):
 
 ```ts
 import { AiSdkAdapter, ChatGptAdapter } from "@kerpetensh/harness-kit/ai-sdk";
@@ -73,7 +73,7 @@ const llm = AiSdkAdapter.fromSettings({ provider: "chatgpt", model: "gpt-5", api
 <details>
 <summary>ChatGptAdapter options, raw LanguageModel wrapping, AiSdkSession internals, and sdkRoundTrip</summary>
 
-`ChatGptAdapter` options: `token` (required `string | () => string | Promise<string>`), `baseUrl` (default `https://api.openai.com/v1`), `namespace` (tool namespace), `modelListTimeoutMs` (default `30_000`).
+`ChatGptAdapter` options: `token` (required `() => Promise<string>`), `baseUrl` (default `https://api.openai.com/v1`), `namespace` (tool namespace), `modelListTimeoutMs` (default `30_000`).
 
 ### Wrapping any AI SDK `LanguageModel`
 ```ts
@@ -85,12 +85,12 @@ const llm = new AiSdkAdapter({
   maxRetries: 1,
 });
 ```
-Optional fields: `cache`, `effort`, `identity`, `formatOnEveryCall` (`false` default), and `contextWindow`.
+Optional fields: `cache`, `effort`, `identity`, `maxOutputTokens`, `maxRetries`, `formatOnEveryCall` (`false` default), and `contextWindow` (`model` accepts any non-string `LanguageModel`).
 
 ### `AiSdkSession` execution details
 - Runs `ToolLoopAgent` sequentially (`toolCallConcurrency: 1`) with Zod input checks.
 - Coalesces consecutive string `user` messages into `TextPart`s with cache marks (`system`, initial `context`, `stableEnd`, latest message).
-- Refuses cut-off (`onCutOffCall`) and unknown/invalid (`onRefusedCall`) tool calls; retries invalid `finalize` outputs up to 3 times (`invalid_output`).
+- Refuses cut-off (`onCutOffCall`) and unknown/invalid (`onRefusedCall`) tool calls; tries up to 3 `finalize` attempts total (1 call + up to 2 retries on `invalid_output`).
 - Detects overflows via `isContextOverflow(error)` and compresses transcripts via `SessionTranscript` for [compaction](/docs/harness-kit/sessions/#context-window-tracking-and-compaction).
 
 ### Installation self-check
@@ -103,7 +103,7 @@ Optional fields: `cache`, `effort`, `identity`, `formatOnEveryCall` (`false` def
 Implement `LlmAdapter` and `LlmSession` from `@kerpetensh/harness-kit` (no AI SDK packages needed), or subclass `ProviderAdapter` to customize an AI SDK provider.
 
 :::caution[Session wrappers]
-Any `LlmSession` wrapper (logger, spy, recorder) **must** forward `closingAnswer` (or `harness.run()` throws) and forward `send`, `summarize`, `restart`, and `recent` when using `assignments` or `contextWindow`.
+Any `LlmSession` wrapper (logger, spy, recorder) **must** forward `closingAnswer` (checked on every harness run) and forward `send`, `summarize`, `restart`, and `recent` when using `assignments` or `contextWindow`.
 :::
 
 <details>
@@ -117,7 +117,7 @@ Any `LlmSession` wrapper (logger, spy, recorder) **must** forward `closingAnswer
 
 | `LlmSession` method | Required | Description |
 | --- | --- | --- |
-| `runTools(hooks, signal)` | **Yes** | Runs tool loop using `hooks.runTool`, `shouldStop`, `onUsage`, `onRefusedCall`, `onCutOffCall`. |
+| `runTools(hooks, signal)` | **Yes** | Runs tool loop using `hooks.runTool`, `shouldStop`, `onUsage`, `onRefusedCall`, `onCutOffCall`, `onStepError`. |
 | `finalize(request, output, signal)` | **Yes** | Requests final structured answer validated against `output`. |
 | `closingAnswer(output)` | **Yes** | Parses final tool-phase text against `output` (or returns `undefined`). |
 | `send(message, stable?)` | Assignments / compaction | Appends a user message (`stable: true` marks cache boundary). |

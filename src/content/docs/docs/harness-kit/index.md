@@ -13,11 +13,12 @@ import { ReadLinesTool } from "./ReadLinesTool";
 import { summaryOutput } from "./schemas";
 import type { Summary } from "./types";
 
-@Harness({ name: "summary", tools: [ReadLinesTool], permissions: ["files:read"] })
+@Harness({
+  tools: [ReadLinesTool],
+  output: summaryOutput,
+  finalizeRequest: "Give the summary now.",
+})
 export class SummaryHarness extends HarnessBase<string, Summary> {
-  protected override readonly output = summaryOutput;
-  protected override readonly finalizeRequest = "Give the summary now.";
-
   protected instructions(): string {
     return "Read the file with read_lines, then summarize it in one sentence.";
   }
@@ -31,27 +32,24 @@ export class SummaryHarness extends HarnessBase<string, Summary> {
 ## Why harness-kit
 
 - **Explicit permission boundaries:** Tools request `@Capability` classes via `@Use`; a `Run` only provides them if its `PermissionGrant` allows them. Startup throws `WiringError` on missing or unused permissions.
-- **Compile-time typed workflows:** `@Workflow` checks the step chain at compile time so every `@FlowStep` receives required fields and cannot overwrite an existing key.
+- **Compile-time typed workflows:** Build linear `steps` chains or branching flows with `flow`, `fragment`, `WorkflowBase` / `FlowWorkflowBase`, and `FlowTree` so every step sees required fields, narrows optionals across branches, and avoids key collisions.
 - **Budgeted tool loops:** Every harness enforces `maxToolCalls`, `stepDeadline`, and `finalizeDeadline`, emits structured logs, tracks token/cache usage, and returns a complete, partial, or failed result.
-- **Incremental & long sessions:** Collect findings via `Notebook`, run sequential `Assignment`s in one prompt-cached session with auto-compaction, or fan out jobs with `HarnessPool`.
-- **Zero-mock testing:** Swap capabilities per container or `Run`, capture CLI `Io`, and run harnesses with a minimal `LlmAdapter` or `MockLanguageModelV4`.
-
-:::note
-`@kerpetensh/harness-kit` is at `0.7.0` on [npm](https://www.npmjs.com/package/@kerpetensh/harness-kit) ([GitHub](https://github.com/KerpetenSH/harness-kit)). Features on `master` after `0.7.0` (`assignments` and automatic compaction) are noted where they appear.
-:::
+- **Incremental & long sessions:** Collect findings via `Notebook`, run sequential assignments in one prompt-cached session with auto-compaction, or fan out jobs with `HarnessPool`.
+- **Zero-mock testing:** Swap capabilities via `override(Target, fake)` or `new Run(grant, { test: true })`, capture CLI `Io`, and run harnesses with a minimal `LlmAdapter` or `MockLanguageModelV4`.
 
 ## Architecture at a glance
 
 ```text
-CLI (@CLI)
-  └─▶ Workflow (@Workflow) ──── opens/joins Run (grant + values + run components)
-        └─▶ FlowStep (@FlowStep)
-              ├─▶ Harness (@Harness)
-              │     ├─ Context (@Context) ── nonce-fenced dataBlock
-              │     ├─ Notebook / Assignments / Compaction
-              │     └─ LlmAdapter (@kerpetensh/harness-kit/ai-sdk or custom)
-              │           └─▶ Tool (@Tool) ──@Use (permission-gated)──▶ Capability (@Capability)
-              └─▶ HarnessPool ── bounded parallel runs with shared deadline
+CLI (createCli)
+  └─▶ HarnessApplication ── creates & starts @Workflow / IoC container
+        └─▶ Workflow (@Workflow) ── opens/joins Run (grant + values + run components)
+              └─▶ Step (@Service() or .step(name, fn))
+                    ├─▶ Harness (@Harness)
+                    │     ├─ DataFence ── nonce-fenced blocks
+                    │     ├─ Notebook / Assignments / Compaction
+                    │     └─ LlmAdapter (@kerpetensh/harness-kit/ai-sdk or custom)
+                    │           └─▶ Tool (@Tool) ──@Use (permission-gated)──▶ Capability (@Capability)
+                    └─▶ HarnessPool ── bounded parallel runs with shared deadline
 ```
 
 ## Building blocks & guide map
@@ -60,19 +58,29 @@ Start with the [Quickstart](/docs/harness-kit/first-program/), or jump straight 
 
 | Block | Decorators / Classes | Role | Guide |
 | --- | --- | --- | --- |
-| Capability | `@Capability`, `CapabilityBase` | Reaches outside (files, HTTP, git); optional `permission` & `"run"` scope | [Components](/docs/harness-kit/components/) |
+| Application | `HarnessApplication` | Discovers `entries`, registers components, and runs startup wiring checks | [Components](/docs/harness-kit/components/) |
+| Capability | `@Capability` | Reaches outside (files, HTTP, git); optional `permission` & `"run"` scope | [Components](/docs/harness-kit/components/) |
 | Subprocess | `ProcessCapability` | Runs external commands without a shell, with timeouts & stdin piping | [Subprocesses](/docs/harness-kit/processes/) |
-| Service | `@Service`, `@RunService` | Stateless singleton (`@asenajs/ioc`) or lazy per-run state | [Components](/docs/harness-kit/components/) |
+| Service | `@Service` | Stateless singleton or `Scope.PROTOTYPE` per-run state (`@asenajs/ioc`) | [Components](/docs/harness-kit/components/) |
 | Tool | `@Tool`, `ToolError`, `Toolbox` | Model-callable action validated with Zod | [Harnesses](/docs/harness-kit/harnesses/) |
 | Harness | `@Harness`, `HarnessBase` | Budgeted model + tool loop returning structured output or notes | [Harnesses](/docs/harness-kit/harnesses/) |
-| Context | `@Context`, `ContextBase` | Prompt builder with per-run nonce-fenced `dataBlock` sections | [Harnesses](/docs/harness-kit/harnesses/) |
-| Sessions | `Notebook`, `Assignment`, `SessionCompactor` | Incremental notes, prompt-cached assignments, and compaction | [Sessions](/docs/harness-kit/sessions/) |
-| Runs | `Run`, `@RunValue`, `PermissionGroupSet` | Execution scope, `@OnFlowStart` hooks, and permission grants | [Runs & permissions](/docs/harness-kit/runs/) |
-| Workflow & CLI | `@Workflow`, `@FlowStep`, `@CLI` | Type-checked step chains and strict CLI subcommands | [Workflows & CLI](/docs/harness-kit/workflows/) |
+| Data fencing | `DataFence` | Nonce-fenced data blocks for prompt safety | [Harnesses](/docs/harness-kit/harnesses/) |
+| Sessions | `Notebook`, `SessionCompactor` | Incremental notes, prompt-cached assignments, and compaction | [Sessions](/docs/harness-kit/sessions/) |
+| Runs | `Run`, `runKey`, `@Use`, `PermissionGroupSet` | Execution scope, `@OnStart` hooks, and permission grants | [Runs & permissions](/docs/harness-kit/runs/) |
+| Workflow & CLI | `@Workflow`, `WorkflowBase`, `FlowWorkflowBase`, `flow`, `fragment`, `FlowTree`, `createCli` | Type-checked branching flows, step chains, and strict CLI subcommands | [Workflows & CLI](/docs/harness-kit/workflows/) |
 | Pool | `HarnessPool`, `UsageTally` | Bounded concurrent runs with shared deadline & circuit breaker | [Parallel pools](/docs/harness-kit/pools/) |
 | Skills | `SkillLibrary`, `SkillSource` | Read-only `SKILL.md` discovery, catalog limits, and tamper checks | [Skills](/docs/harness-kit/skills/) |
+| Plugins & MCP | `defineTool`, `interceptors`, `McpServer` | Tools known only at startup, guards around every tool call, and MCP servers as permission-gated tools | [Plugins and MCP](/docs/harness-kit/plugins/) |
 | Models | `AiSdkAdapter`, `ChatGptAdapter` | AI SDK providers, ChatGPT OAuth plans, or custom `LlmAdapter` | [Models](/docs/harness-kit/models/) |
-| Testing | `Run({ test: true })`, `Io` | Deterministic CLI, workflow, tool, and model tests | [Testing](/docs/harness-kit/testing/) |
+| Testing | `new Run(grant, { test: true })`, `override`, `Io` | Deterministic CLI, workflow, tool, and model tests | [Testing](/docs/harness-kit/testing/) |
+
+## Use with coding agents (`harness-kit-skills`)
+
+Install the official [harness-kit-skills](https://github.com/KerpetenSH/harness-kit-skills) agent skill so AI coding agents generate idiomatic `harness-kit` code without guessing decorators or IoC rules:
+
+```sh
+npx skills add KerpetenSH/harness-kit-skills
+```
 
 ## Install and peer dependencies
 
@@ -88,6 +96,12 @@ If you use the built-in AI SDK adapters (`@kerpetensh/harness-kit/ai-sdk`), inst
 bun add ai @ai-sdk/anthropic @ai-sdk/openai @openrouter/ai-sdk-provider
 ```
 
+If you connect MCP servers (`@kerpetensh/harness-kit/mcp`), install the MCP client:
+
+```sh
+bun add @modelcontextprotocol/client
+```
+
 <details>
 <summary>Peer dependency versions</summary>
 
@@ -101,16 +115,17 @@ The kit declares no bundled `dependencies` so your app and the kit always share 
 | `@ai-sdk/anthropic` | `^4.0.107` | `@kerpetensh/harness-kit/ai-sdk` only |
 | `@ai-sdk/openai` | `^4.0.122` | `@kerpetensh/harness-kit/ai-sdk` only |
 | `@openrouter/ai-sdk-provider` | `^3.1.0` | `@kerpetensh/harness-kit/ai-sdk` only |
+| `@modelcontextprotocol/client` | `^2.5.0` | `@kerpetensh/harness-kit/mcp` only |
 
 </details>
 
-### Two entry points
+### Three entry points
 
-Model SDK imports are isolated in a separate subpath. If you write a [custom `LlmAdapter`](/docs/harness-kit/models/#writing-a-custom-adapter), omit `./ai-sdk` and the four AI SDK packages completely.
+The MCP client is imported only by `./mcp`. Model SDK imports are isolated in a separate subpath. If you write a [custom `LlmAdapter`](/docs/harness-kit/models/#writing-a-custom-adapter), omit `./ai-sdk` and the four AI SDK packages completely.
 
 ```ts
 import { Inject, OnStart, Service } from "@asenajs/ioc";
-import { Capability, CapabilityBase, Tool, Use } from "@kerpetensh/harness-kit";
+import { Capability, Tool, Use } from "@kerpetensh/harness-kit";
 import { AiSdkAdapter } from "@kerpetensh/harness-kit/ai-sdk"; // optional subpath
 ```
 
@@ -138,5 +153,5 @@ When running `.ts` files directly, Bun reads `tsconfig.json` from the working di
 :::
 
 :::caution[`tsc` builds require `"useDefineForClassFields": false`]
-Under `ES2022`+, `tsc` emits field initializers that overwrite the prototype getters installed by `@Use` and `@RunValue`, making them read `undefined` at runtime. Set `"useDefineForClassFields": false` when compiling with `tsc`. Running `.ts` directly with Bun does not need this.
+Under `ES2022`+, `tsc` emits field initializers that overwrite the prototype getters installed by `@Use`, making them read `undefined` at runtime. Set `"useDefineForClassFields": false` when compiling with `tsc`. Running `.ts` directly with Bun does not need this.
 :::

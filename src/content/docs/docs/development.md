@@ -29,7 +29,7 @@ bun run build -- --target linux-x64
 
 ## `@kerpetensh/harness-kit` dependency
 
-Kerpeten (`0.11.0`) depends on the published [`@kerpetensh/harness-kit`](https://www.npmjs.com/package/@kerpetensh/harness-kit) (`0.7.0`, source in [KerpetenSH/harness-kit](https://github.com/KerpetenSH/harness-kit)). Imports are restricted to `@kerpetensh/harness-kit` and `@kerpetensh/harness-kit/ai-sdk`.
+Kerpeten depends on [`@kerpetensh/harness-kit`](https://www.npmjs.com/package/@kerpetensh/harness-kit) (source in [KerpetenSH/harness-kit](https://github.com/KerpetenSH/harness-kit)). Imports are restricted to `@kerpetensh/harness-kit` and `@kerpetensh/harness-kit/ai-sdk`.
 
 ## Tests and platform fakes
 

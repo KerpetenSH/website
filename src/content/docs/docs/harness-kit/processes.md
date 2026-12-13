@@ -6,11 +6,13 @@ description: "Run external commands safely from capabilities with ProcessCapabil
 Subprocesses live in `ProcessCapability` subclasses, giving every external command strict timeouts, zero shell interpolation, and easy test doubles.
 
 ```ts title="Git.ts"
-@Capability({ name: "git", description: "Runs git in the repository of the run.", scope: "run" })
+const repoKey = runKey<string>("repo");
+
+@Capability({ description: "Runs git in the repository of the run.", scope: "run" })
 export class Git extends ProcessCapability {
   private static readonly LOG_TIMEOUT_MS = 10_000;
 
-  @RunValue("repo")
+  @Use(repoKey)
   private readonly repo!: string;
 
   public async head(): Promise<string> {
@@ -50,7 +52,7 @@ export class Git extends ProcessCapability {
 
 ## `processSettings()`
 
-Evaluated per spawn (so `scope: "run"` capabilities can read `@RunValue` fields). Arguments pass directly to `Bun.spawn` (`[...fixedArgs, ...args]`) with no shell:
+Evaluated per spawn (so `scope: "run"` capabilities can read `@Use(runKey)` fields). Arguments pass directly to `Bun.spawn` (`[...fixedArgs, ...args]`) with no shell:
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -63,7 +65,7 @@ Evaluated per spawn (so `scope: "run"` capabilities can read `@RunValue` fields)
 
 Both are `protected` methods on `ProcessCapability`:
 
-- **`collect(args, timeoutMs?, input?)`:** Buffers bounded output and returns `{ exitCode, stdout, stderr }`. Non-zero exit codes resolve normally; exceeding `timeoutMs` (default `ProcessCapability.MAX_RUN_MS`) sends `SIGKILL` and throws `ProcessTimeoutError`.
+- **`collect(args, timeoutMs?, input?)`:** Buffers `stdout`/`stderr` until exit (bounded in duration by `timeoutMs`, default `ProcessCapability.MAX_RUN_MS`) and returns `{ exitCode, stdout, stderr }`. Non-zero exit codes resolve normally; exceeding `timeoutMs` sends `SIGKILL` and throws `ProcessTimeoutError`; spawn failures reject directly.
 - **`stream(args, take, timeoutMs, input?)`:** Streams `stdout` chunks to `take(chunk)` (`timeoutMs` required). Returning `false` kills the process cleanly; throwing in `take` kills and rethrows. Returns `ProcessOutcome`:
 
 | `outcome.kind` | Meaning | Extra fields |

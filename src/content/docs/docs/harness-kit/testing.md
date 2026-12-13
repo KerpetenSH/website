@@ -11,11 +11,12 @@ Run `bun test` from the directory containing `tsconfig.json`.
 
 | Target | Setup |
 | --- | --- |
-| Full CLI (`argv` → stdout/stderr + exit code) | `HarnessApplication.create({ io, instances, overrides })` + `cli.run(argv)` |
+| Full CLI (`argv` → stdout/stderr + exit code) | `HarnessApplication.create({ io, instances, overrides })` + `createCli(...)` + `cli.run(argv)` |
 | Full workflow | `HarnessApplication.create(...)` + `workflow.run(input)` with `ScriptedLlm` |
+| Workflow structure (`places`, `print`, `mermaid`) | `new FlowTree(MyWorkflow)` (works without starting the container) |
 | Harness (`run` or `runWithNotes`) | `new Run(grant, { test: true }).give(Capability, double)` |
 | Single tool / permission denial | `new Run(grant, { test: true })` + `harness.toolbox(run).execute(name, input)` |
-| Run component or flow step | `HarnessApplication` + `Run({ container: app.container, test: true, values })` |
+| Run component or flow step | `HarnessApplication` + `new Run(grant, { container: app.container, test: true, values })` |
 | Real `AiSdkAdapter` formatting / compaction | `new AiSdkAdapter({ model: new MockLanguageModelV4(...), ... })` |
 
 ## 1. Testing a CLI command
@@ -24,14 +25,15 @@ Capture `io` and pass a fake `env` in `instances`:
 
 ```ts title="cli.test.ts"
 import { expect, test } from "bun:test";
-import { ExitCode, HarnessApplication } from "@kerpetensh/harness-kit";
+import { createCli, ExitCode, HarnessApplication } from "@kerpetensh/harness-kit";
+import { SummarizeCommand } from "./SummarizeCommand";
 
 test("summarize without a key is a usage error", async () => {
   const out: string[] = [];
   const err: string[] = [];
 
   const app = await HarnessApplication.create({
-    components: [NotesCli, SummarizeCommand, ModelStep, SummarizeStep, PrintStep, SummaryHarness, ReadLinesTool, TextFile],
+    entries: [SummarizeCommand],
     io: { out: (line) => out.push(line), err: (line) => err.push(line) },
     instances: { "notes:env": {} },
   });
@@ -39,7 +41,7 @@ test("summarize without a key is a usage error", async () => {
   await app.start();
 
   try {
-    const cli = await app.resolve(NotesCli);
+    const cli = await createCli({ name: "notes", version: "0.1.0", app, commands: [SummarizeCommand] });
     const code = await cli.run(["summarize", "--file", "notes.txt", "--model", "some-model"]);
 
     expect(code).toBe(ExitCode.USAGE);
@@ -56,6 +58,8 @@ test("summarize without a key is a usage error", async () => {
 Implement `LlmAdapter` directly for fast tests with zero AI SDK imports:
 
 ```ts title="ScriptedLlm.ts"
+import type { LlmAdapter, LlmSession, LlmToolCall, LlmToolResult } from "@kerpetensh/harness-kit";
+
 export class ScriptedLlm implements LlmAdapter {
   public readonly provider = "fake";
   public readonly model = "scripted";
@@ -107,7 +111,7 @@ test("harness reads file and returns summary", async () => {
 test("harness writes notes into notebook", async () => {
   const run = new Run(everything, { test: true }).give(TextFile, new FixedFile());
   const notebook = new Notebook({ entry: findingSchema, holds: "one finding" });
-  const llm = new ScriptedLlm([{ id: "call-1", name: Notebook.WRITE, input: { key: "f1", note: { line: 1, title: "Bug" } } }], undefined);
+  const llm = new ScriptedLlm([{ id: "call-1", name: Notebook.WRITE, input: { key: "f1", value: { line: 1, title: "Bug" } } }], undefined);
 
   const result = await new ReviewHarness().runWithNotes(
     "notes.txt",
@@ -143,9 +147,25 @@ test("read_lines validates input and enforces permissions", async () => {
 
 ## 5. Container doubles
 
-Swap a capability across an entire `HarnessApplication` by registering a subclass with the **exact same `@Capability` name and `permission`**, or by passing `overrides` to `HarnessApplication.create`:
+Swap a capability across an entire `HarnessApplication` with `overrides: [override(TargetClass, double)]` (or use explicit `components: [...]` substituting a subclass with the **exact same `@Capability` name and `permission`**):
+
+```ts title="overrides.ts"
+import { HarnessApplication, override } from "@kerpetensh/harness-kit";
+import { SummarizeCommand } from "./SummarizeCommand";
+import { TextFile } from "./TextFile";
+
+const app = await HarnessApplication.create({
+  entries: [SummarizeCommand],
+  instances: { "notes:env": {} },
+  overrides: [override(TextFile, { lines: async () => ["one", "two"] })],
+});
+```
 
 ```ts title="FixedFile.ts"
+import { Capability } from "@kerpetensh/harness-kit";
+import { TextFile } from "./TextFile";
+
+// Registered via explicit components: [...] omitting TextFile
 @Capability({ name: "text-file", description: "Fixed test lines.", permission: "files:read", scope: "run" })
 export class FixedFile extends TextFile {
   public override lines(): Promise<string[]> {
@@ -157,15 +177,32 @@ export class FixedFile extends TextFile {
 <details>
 <summary>Testing run components and flow steps in isolation (run.ready / run.prepare)</summary>
 
-Pass `container: app.container` and `values` to `Run`:
+Build the application from [Workflows, commands and the CLI](/docs/harness-kit/workflows/)'s `SummarizeCommand`, start it, and pass `container: app.container` and `values` to `new Run(...)`:
 
 ```ts
-const run = new Run(everything, { container: app.container, test: true, values: { path: "unused.txt" } });
-const file = await run.ready(TextFile);
+import { HarnessApplication, override, Run, RunScope } from "@kerpetensh/harness-kit";
+import { SummarizeCommand } from "./SummarizeCommand";
+import { SummarizeStep } from "./steps";
+import { TextFile } from "./TextFile";
 
-const step = await app.resolve(SummaryStep);
-await run.prepare(step);
-const added = await RunScope.enter(run, () => step.execute({ path: "unused.txt", llm, log }));
+const app = await HarnessApplication.create({
+  entries: [SummarizeCommand],
+  instances: { "notes:env": {} },
+  overrides: [override(TextFile, { lines: async () => ["one", "two"] })],
+});
+
+await app.start();
+
+try {
+  const run = new Run(everything, { container: app.container, test: true, values: { path: "unused.txt" } });
+  await run.ready(TextFile);
+
+  const step = await app.resolve(SummarizeStep);
+  await run.prepare(step);
+  const added = await RunScope.enter(run, () => step.execute({ path: "unused.txt", llm, log }));
+} finally {
+  await app.stop();
+}
 ```
 
 </details>
