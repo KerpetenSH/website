@@ -43,6 +43,7 @@ limits:
 | [`comment_language`](#comment-language) | Language tag for finding text | `en` |
 | [`ignore`](#skipped-files) / [`include`](#skipped-files) | Extra skipped files or forced-included files | Built-in skip rules only |
 | [`skills`](#skills) | `paths` holding repository [skills](/docs/skills/) | `[".kerpeten/skills"]` |
+| [`mcp`](#mcp-servers) | [MCP servers](/docs/mcp/) whose skills and tools a review may use | *(none)* |
 | [`limits`](#limits) | Tool call, duration, parallelism, and line-comment caps | Unlimited calls, 60m, 4/1 parallel, 10 inline |
 | [`scoring`](#scoring) | Weights for impact, trigger, hard fix, and unverified penalty | See [Scoring](#scoring) |
 | [`thresholds`](#thresholds) | Minimum scores for `inline` and `summary` | `60` / `30` |
@@ -223,6 +224,18 @@ skills:
   paths:
     - .kerpeten/skills
     - .claude/skills
+```
+
+## MCP servers
+
+`mcp` lists up to five HTTP [MCP servers](/docs/mcp/). Each needs its entry in `KERPETEN_TRUSTED_ENDPOINTS` (`<token_env>=<url>`, or `MCP=<url>` without a token).
+
+```yaml
+mcp:
+  - name: acme
+    url: https://mcp.acme.internal/mcp
+    token_env: ACME_MCP_TOKEN
+    tools: [search_docs]
 ```
 
 ## Limits

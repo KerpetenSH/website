@@ -43,6 +43,7 @@ findings: 1
 
 - **Default folder:** `.kerpeten/skills/<name>/SKILL.md` (add folders such as `.claude/skills` via [`skills.paths`](/docs/configuration/#skills)).
 - **How discovery works:** Kerpeten lists `<id>: <description>` (`repo:<name>`) to the reviewer and judge (up to 50 skills / 10,000 chars).
+- **Skills of an MCP server:** a server named under [`mcp`](/docs/mcp/) that serves skills adds them to the list as `<server>:<path>`.
 - **On-demand reading:** The reviewer calls `read_skill` (which counts toward `max_tool_calls` and requires `skills:read`) only when a skill's description matches the changed files. The judge verifies cited lines with `read_skill`.
 
 :::note[Read from the base branch]
