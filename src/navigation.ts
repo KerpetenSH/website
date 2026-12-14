@@ -16,6 +16,7 @@ export const DOC_SECTIONS: readonly DocSection[] = [
       "docs/comments",
       "docs/output",
       "docs/skills",
+      "docs/mcp",
       "docs/configuration",
       "docs/chatgpt-plan",
       "docs/development",
