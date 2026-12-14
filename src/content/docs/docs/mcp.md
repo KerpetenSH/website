@@ -48,7 +48,7 @@ A server that implements the MCP Skills extension gives its skills to the review
 
 ## Tools of a server
 
-The models see only the tools you list under `tools`, with the description and input schema the server gives, and call them through one Kerpeten tool, `call_mcp_tool`. Each call counts toward `max_tool_calls`.
+Each tool you list under `tools` is given to the reviewer and the judge as a tool of its own, named `<server>_<tool>` (for example `acme_search_docs`), with the description and input schema the server gives. The list is built once, when the review starts. Each call counts toward `max_tool_calls`.
 
 :::caution[A listed tool can write]
 Kerpeten cannot see what a tool does. A tool you list does whatever the server lets it do, including changing things on the server's side. List only tools you are fine with a model calling.
@@ -59,7 +59,7 @@ Tools are **off** in two cases:
 - The configuration of the review comes from the change itself (the base branch has no valid `.kerpeten.yml`). Then the author of the change chose the list.
 - The review runs with `--read`.
 
-A named tool the server does not list, or one whose input schema is larger than 4096 characters, is left out with a reason. What a tool returns is treated as data, cut at 50,000 characters.
+A named tool the server does not list, one whose input schema is larger than 4096 characters, or one whose name is already taken by a Kerpeten tool is left out with a reason. What a tool returns is treated as data, cut at 50,000 characters.
 
 ## When a server is down
 
