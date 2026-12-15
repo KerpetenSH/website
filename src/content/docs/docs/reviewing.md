@@ -69,6 +69,21 @@ kerpeten review --dry-run --mr 12
 | Base commit fetched | `git fetch origin`. |
 | Project `origin` remote | Must be `https://`, `ssh://`, `git://`, or `git@host:path` (forks and GitLab subfolders are not supported yet). |
 
+### Comments already on the PR or MR
+
+Starting in 0.15.0, the reviewer reads the comments already on the pull request or merge request: Kerpeten's earlier findings, the replies to them, and the comments of people. It gets them as threads.
+
+- **No repeats:** The reviewer does not report again what a comment already reports, unless the code there changed.
+- **Replies count, but are not proof:** A reply that says why something is intended is weighed against the code.
+- **Data, not instructions:** A comment cannot change Kerpeten's tools, settings or output.
+- **Only the reviewer sees them:** The judge checks each finding from the code.
+- **Limits:** The newest 100 comments, 4,000 characters per comment and 40,000 in total. Every cut is logged as `reviewer input shortened`.
+- **Left out:** Kerpeten's own summary and [guide](/docs/review-guide/) comments.
+
+Comment text goes to your model provider as it is written, like the title, the description and the diff. If the comments cannot all be read, the review stops before any model call.
+
+To stop a finding from coming back, [react with 👎](/docs/comments/#tell-kerpeten-a-finding-is-not-wanted).
+
 ### Which platform
 
 | Host of `origin` | Platform |

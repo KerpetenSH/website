@@ -72,8 +72,38 @@ findings: 4
 | --- | --- | --- |
 | File, lines, category, title, body, `fix`, `evidence` | Reviewer | Defect location, description, and suggested fix. |
 | `verdict`, `impact`, `trigger`, `fix_effort`, `origin`, `rationale` | Judge | Fact labels and reasoning (judge evaluates defect itself, not `fix`). |
-| `priority`, `score`, `action` | Scorer | Derived `P0`–`P3`, `0–100`, and `inline` / `summary` / `stored`. |
+| `fingerprint` | Kerpeten | Identifies the [same finding](#fingerprint) across runs (`--json` only). |
+| `priority`, `score`, `action` | Scorer | Derived `P0`–`P3`, `0–100`, and the [action](/docs/comments/#actions-per-finding). |
 | `comment_ref` | Platform | Written comment reference (non-dry `--mr` runs only). |
+
+### Fingerprint
+
+Starting in 0.15.0, every finding has a `fingerprint` that stays the same while its code does. It holds no line numbers. Kerpeten uses it to find the earlier comment of a finding, for example one [with a 👎](/docs/comments/#tell-kerpeten-a-finding-is-not-wanted).
+
+| Change | Fingerprint |
+| --- | --- |
+| The lines move up or down in the file | Same |
+| Only indentation, the width of whitespace, or LF / CRLF changes | Same |
+| The text of a line changes, or a line is added or removed | New |
+| The file is renamed, or the category differs | New |
+
+<details>
+<summary>How the fingerprint is computed</summary>
+
+1. Take the finding's lines (`start_line` to `end_line`, at most 50) from the file at the head commit.
+2. In each line, turn every run of whitespace into one space and trim both ends. Empty lines stay as empty strings.
+3. Write `JSON.stringify([path, category, [line1, line2, ...]])`, with `path` relative to the repository root.
+4. Take the SHA-256 of its UTF-8 bytes as 64 lowercase hexadecimal characters.
+
+```text
+["src/a.ts","bug",["if (y === 0) {","return x / y;","}"]]
+```
+
+</details>
+
+:::caution[For people who change Kerpeten]
+Changing this algorithm breaks the link to every comment already written: an old 👎 no longer matches its finding.
+:::
 
 ### Usage and early stops
 
@@ -126,7 +156,7 @@ A single file whose diff exceeds the **input limit** is cut there (`diff_cut_at`
 <details>
 <summary>Full JSON structure (--json): top-level keys, finding, judge_error, usage, config, and parts</summary>
 
-Top-level keys: `merge_request` (with `--mr`), `config`, `review_scope` (`full` | `incremental`), `reviewed_from_sha`, `full_fallback_reason`, `parts`, `not_reviewed_files`, `skipped_files`, `skills` / `skipped_skills` / `unlisted_skill_sources` (when present), `findings`, `comment_plan`, `usage`.
+Top-level keys: `merge_request` (with `--mr`), `config`, `review_scope` (`full` | `incremental`), `reviewed_from_sha`, `full_fallback_reason`, `parts`, `not_reviewed_files`, `skipped_files`, `skills` / `skipped_skills` / `unlisted_skill_sources` (when present), `findings`, `comment_plan`, `thumbs_downs_unread` (when a 👎 could not be read), `guide` (when [on](/docs/review-guide/)), `usage`.
 
 ```json
 {
@@ -135,7 +165,7 @@ Top-level keys: `merge_request` (with `--mr`), `config`, `review_scope` (`full` 
   "findings": [
     {
       "file": "src/flows/partialRefund.ts", "start_line": 10, "end_line": 10,
-      "category": "bug", "title": "...", "body": "...", "fix": "...",
+      "category": "bug", "fingerprint": "<64 hex characters>", "title": "...", "body": "...", "fix": "...",
       "evidence": [{ "location": "src/flows/partialRefund.ts:10", "note": "..." }],
       "verdict": "verified", "impact": "broken", "trigger": "normal", "fix_effort": "easy", "origin": "introduced",
       "rationale": "...", "priority": "P1", "score": 75, "action": "inline"

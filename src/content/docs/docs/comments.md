@@ -1,6 +1,6 @@
 ---
 title: PR and MR comments
-description: "Comment plans, line vs. summary comments, GitHub and GitLab writing, incremental reviews and write error handling."
+description: "Comment plans, line vs. summary comments, marking a finding as not wanted with 👎, GitHub and GitLab writing, incremental reviews and write error handling."
 ---
 
 When reviewing with `--mr <n>`, Kerpeten builds a **comment plan** deciding whether each finding becomes an inline comment, a summary entry, or stays stored only.
@@ -9,7 +9,7 @@ When reviewing with `--mr <n>`, Kerpeten builds a **comment plan** deciding whet
 - Without `--dry-run`, Kerpeten writes line comments and one summary comment to the PR or MR.
 
 ```text
-comment plan: 1 line comments, 2 in the summary, 0 already written, 1 stored
+comment plan: 1 line comments, 2 in the summary, 0 already written, 0 known from a thumbs-down, 1 stored
 comments written: 1 line comments, summary comment github:issue_comment/3051872264
 ```
 
@@ -21,8 +21,9 @@ Rules apply in this exact order:
 
 | Action | When |
 | --- | --- |
+| `suppressed_known` | An earlier Kerpeten line comment with the same [fingerprint](/docs/output/#fingerprint) has a [👎](#tell-kerpeten-a-finding-is-not-wanted). Not judged, not written. |
 | `stored` | Refuted by judge, unjudged (`judge_error`), or scored below `thresholds.summary`. Never written. |
-| `suppressed_duplicate` | A Kerpeten line comment already exists on those exact lines for the same commit. |
+| `suppressed_duplicate` | A Kerpeten line comment already exists on those exact lines for the same commit, or one without a 👎 has the same fingerprint. |
 | `inline` | Score `>= thresholds.inline` and entire line range lies inside one diff hunk on the new file side. |
 | `summary` | Score between thresholds, range spans outside one diff hunk, or `limits.max_inline_comments` was reached. |
 
@@ -46,7 +47,7 @@ Check b before dividing.
 ---
 
 <sub>👎 If you do not want this finding again, react with 👎; you can reply with the reason.</sub>
-<!-- kerpeten:finding v1 head=69435fefd9f2c0a4b4f4f6d0e3c1a2b3c4d5e6f7 file=c3JjL2EudHM lines=2-4 -->
+<!-- kerpeten:finding v2 head=69435fefd9f2c0a4b4f4f6d0e3c1a2b3c4d5e6f7 file=c3JjL2EudHM lines=2-4 fingerprint=<64 hex characters> -->
 ```
 
 | Badges | Meaning |
@@ -56,7 +57,33 @@ Check b before dividing.
 
 ### Summary comment
 
-One summary comment is created (and updated on later runs). It lists the reviewed commit, line-comment count, `summary`-action findings (highest score first), `❓` open questions for unverified findings, and `⚠️` warnings for partial runs, unreviewed files, unjudged findings, or `.kerpeten.yml` base-vs-change mismatches.
+One summary comment is created (and updated on later runs). It lists the reviewed commit, line-comment count, `summary`-action findings (highest score first), `❓` open questions for unverified findings, and `⚠️` warnings for partial runs, unreviewed files, unjudged findings, or `.kerpeten.yml` base-vs-change mismatches. It also counts the findings left out because of a 👎.
+
+With [`guide`](/docs/review-guide/) on, a reading guide is written as a comment of its own.
+
+## Tell Kerpeten a finding is not wanted
+
+Starting in 0.15.0, react with 👎 to a Kerpeten line comment. When the same finding comes back in a later run on that PR or MR, Kerpeten leaves it out: no line comment, no summary entry, no judge call.
+
+- **Give a reason:** Reply to the comment. The next review shows the finding to both models as [known](/docs/reviewing/#known-findings), with the replies as its reason.
+- **Take it back:** Remove the 👎. The finding counts again in the next run.
+- **What is the same finding:** One with the same [fingerprint](/docs/output/#fingerprint): file, category and text of the lines. It may move up or down in the file. When its lines change, it is a new finding.
+- **Who can react:** Anyone who can react on the PR or MR. One 👎 is enough. On GitLab every skin tone counts.
+- **Where it is kept:** Only on the platform, for this PR or MR. Kerpeten stores nothing and does not carry the 👎 to other PRs.
+
+In `--json` the finding stays in `findings` with `"action": "suppressed_known"` and the `comment_ref` of the earlier comment.
+
+:::note[Same lines twice in one file]
+Two places in a file with the same text share one fingerprint when their findings have the same category. A 👎 on one covers the other too.
+:::
+
+<details>
+<summary>Older comments, and a 👎 that cannot be read</summary>
+
+- **Comments written before 0.15.0** carry no fingerprint. A 👎 on one still tells the models that the finding is known, but Kerpeten cannot leave the finding out by itself.
+- **A 👎 that cannot be read** does not stop the review. Kerpeten warns (`thumbs-downs: ...` in the text, `thumbs_downs_unread` in JSON) and treats the findings of those comments as already written.
+
+</details>
 
 ## Writing the comments
 
@@ -85,6 +112,7 @@ Findings written to a platform get a `comment_ref` (`<platform>:<kind>/<id>`):
 | GitHub `inline` | `github:review_comment/<id>` (or `github:review/<id>` if comment ID unreadable) |
 | GitHub `summary` | `github:issue_comment/<id>` |
 | GitLab `inline` / `summary` | `gitlab:note/<id>` |
+| `suppressed_known` | The earlier line comment that has the 👎 |
 | `stored` / `suppressed_duplicate` | *(none)* |
 
 ## Incremental reviews (a later run)
