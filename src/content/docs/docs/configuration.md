@@ -38,12 +38,13 @@ limits:
 
 | Key | Purpose | Default |
 | --- | --- | --- |
-| [`models`](#models) | Reviewer and judge models | *(required)* |
+| [`models`](#models) | Reviewer and judge models, and an optional `guide` model | *(required)* |
 | [`platform`](#platform) | `github` or `gitlab` for `--mr` | Auto-detected from `origin` |
 | [`comment_language`](#comment-language) | Language tag for finding text | `en` |
 | [`ignore`](#skipped-files) / [`include`](#skipped-files) | Extra skipped files or forced-included files | Built-in skip rules only |
 | [`skills`](#skills) | `paths` holding repository [skills](/docs/skills/) | `[".kerpeten/skills"]` |
 | [`mcp`](#mcp-servers) | [MCP servers](/docs/mcp/) whose skills and tools a review may use | *(none)* |
+| [`guide`](#review-guide) | `enabled`: write a [review guide](/docs/review-guide/) on the PR or MR | `false` |
 | [`limits`](#limits) | Tool call, duration, parallelism, and line-comment caps | Unlimited calls, 60m, 4/1 parallel, 10 inline |
 | [`scoring`](#scoring) | Weights for impact, trigger, hard fix, and unverified penalty | See [Scoring](#scoring) |
 | [`thresholds`](#thresholds) | Minimum scores for `inline` and `summary` | `60` / `30` |
@@ -236,6 +237,19 @@ mcp:
     url: https://mcp.acme.internal/mcp
     token_env: ACME_MCP_TOKEN
     tools: [search_docs]
+```
+
+## Review guide
+
+`guide.enabled` turns on the [review guide](/docs/review-guide/), a comment that says in which order to read the change. `models.guide` takes the same fields as `models.reviewer`; without it the reviewer's model writes the guide.
+
+```yaml
+guide:
+  enabled: true
+models:
+  guide:            # optional, next to reviewer and judge
+    provider: openrouter
+    model: <model-id>
 ```
 
 ## Limits
