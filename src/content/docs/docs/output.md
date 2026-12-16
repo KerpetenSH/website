@@ -7,7 +7,7 @@ After the reviewer finishes, Kerpeten filters invalid findings, checks each rema
 
 ## The judge
 
-1. **Candidate filter:** Drops findings targeting non-existent files/lines, clips findings over 50 lines, and deduplicates cross-part repeats (`duplicate`).
+1. **Candidate filter:** Drops findings targeting non-existent files/lines and clips findings over 50 lines. The judge model then merges findings that describe the same defect (`duplicate`); different defects on the same lines stay apart.
 2. **Shared context, isolated verdicts:** One judge session (with `max_judge_parallel: 1`) receives the PR metadata, rule files/`REVIEW.md`, skills list, and the finding's diff part — **reading shared prefixes from the prompt cache**.
 3. **Clean slate per finding:** After labeling a finding, the judge's tool calls and replies for that finding are stripped before the next finding starts, preventing cross-contamination.
 4. **Separate sessions:** Raising [`max_judge_parallel`](/docs/configuration/#one-session-or-many) runs up to `N` findings in parallel, each in its own session.
@@ -51,7 +51,7 @@ Supporting fields: `trigger_condition` (for `unusual`), `open_question` (for `un
 | `unreadable_file` | Larger than 20 MiB or non-UTF-8. |
 | `bad_range` / `line_outside` | End line before start line, or past EOF. |
 | `blank_range` | All targeted lines are empty. |
-| `duplicate` | Overlaps an earlier part's finding on the same file and category. |
+| `duplicate` | Merged into another finding with the same root cause and fix. The log holds it whole (`duplicate finding removed`). |
 
 </details>
 
@@ -149,7 +149,7 @@ On provider overflow refusals, transcripts compress progressively (`85% → 70% 
 
 Parts that fail or run out of time list their files under `review: PARTIAL, not reviewed files:` (`failed`, `time_budget`, `model_error`, `not_started`, `diff_unread`), keeping partial findings from completed parts without advancing the incremental commit marker.
 
-A single file whose diff exceeds the **input limit** is cut there (`diff_cut_at`). The reviewer must read the remaining lines via `read_file`; otherwise (or if lines are >2,000 chars or deleted), the file is marked `diff_unread` and the review is partial.
+A single file whose diff exceeds the **input limit** is cut there (`diff_cut_at`). The reviewer must read the remaining lines via `read_file`; otherwise (or if lines are >2,000 chars or deleted, or the cut hides the `\ No newline at end of file` marker), the file is marked `diff_unread` and the review is partial.
 
 ## JSON output schema
 

@@ -60,7 +60,7 @@ See [Judge, output and large diffs](/docs/output/#output) for every output field
 
 1. **Diff:** Computes changes from `--base` (default: `origin`'s default branch) or `--mr <n>` to `HEAD`.
 2. **Reviewer:** Reads the diff, [`REVIEW.md`](/docs/reviewing/#reviewmd) or rule files, and [skills](/docs/skills/), inspects files via read-only tools, and records suspected defects. [Large diffs](/docs/output/#a-large-diff-in-parts) split into parts.
-3. **Filter:** Drops out-of-range findings and cross-part duplicates.
+3. **Filter:** Drops out-of-range findings and merges those that describe the same defect.
 4. **Judge:** Verifies each finding independently (`verified`, `unverified`, `refuted`) and marks objective labels.
 5. **Scorer:** Turns labels into a `0–100` score and action (`inline`, `summary`, `stored`).
 6. **Comments:** Plans and writes line comments + one summary comment on `--mr` runs (unless `--dry-run`).
