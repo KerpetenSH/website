@@ -20,8 +20,8 @@
   letter-spacing: .055em;
 }
 .bench .overline span { display: inline-block; width: .6rem; height: .6rem; background: var(--accent); margin-right: .45rem; }
-.bench .lede, .bench .intro { max-width: 40rem; font-size: clamp(1.12rem, 1.7vw, 1.3rem); color: var(--k-muted); }
-.bench .lede strong, .bench .intro strong, .bench .readout strong { color: var(--k-text); }
+.bench .lede, .bench .bench-intro { max-width: 40rem; font-size: clamp(1.12rem, 1.7vw, 1.3rem); color: var(--k-muted); }
+.bench .lede strong, .bench .bench-intro strong, .bench .readout strong { color: var(--k-text); }
 .bench .links { margin-top: 1.6rem; display: flex; flex-wrap: wrap; gap: .75rem 1.7rem; font-weight: 600; }
 .score-stamp {
   border-left: 1px solid var(--k-line);
@@ -32,7 +32,7 @@
 .bench .comparison, .bench-section { border-top: 1px solid var(--k-line); padding-top: clamp(2rem, 4vw, 3.3rem); }
 .bench-section { margin-top: clamp(3rem, 6vw, 5rem); scroll-margin-top: 4rem; }
 .bench-section .overline { margin-bottom: .75rem; }
-.bench-section .intro { max-width: 50rem; margin-block: 1.1rem 2rem; }
+.bench-section .bench-intro { max-width: 50rem; margin-block: 1.1rem 2rem; }
 .chart-heading, .metrics { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
 .metrics { margin: 0; padding: .25rem; gap: .15rem; border-radius: .65rem; border: 1px solid var(--k-line); background: var(--k-surface); }
 .metrics label { position: relative; cursor: pointer; }
@@ -41,7 +41,7 @@
 .metrics input:checked + span { color: var(--k-bg); background: var(--k-text); }
 .metrics input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .metrics label:hover span { box-shadow: inset 0 0 0 1px var(--k-muted); }
-.bench .setup { margin-top: 1rem; max-width: 48rem; }
+.bench .bench-setup { margin-top: 1rem; max-width: 48rem; }
 .bench figure { padding-block: 1.5rem 2.25rem; }
 .bench ol { margin: 1rem 0 1.4rem; display: grid; gap: 1rem; }
 .bench .bar { display: grid; grid-template-columns: 10.6rem 1fr 5.6rem; gap: 1rem; align-items: center; font-weight: 620; }
@@ -73,7 +73,7 @@
 .bench .cost-note { margin-top: .65rem; font-size: .92rem; }
 .method { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; margin-top: 2rem; }
 .method p { margin-top: .85rem; }
-.method code { font-size: .9em; }
+.bench code { font-size: .9em; }
 @media (max-width: 58rem) {
   .method { grid-template-columns: 1fr; max-width: 42rem; }
 }
