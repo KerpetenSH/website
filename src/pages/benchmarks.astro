@@ -56,7 +56,7 @@ const isKerpeten = (id: string) => id === normal.id || id === heavy.id;
           ))}
         </fieldset>
       </div>
-      <p class="muted setup">All four tools used GPT-6.3 Astra for review. For Kerpeten, we ran GPT-6 Luna Max on Astra’s findings in both default (<code>normal</code>) and <code>heavy</code> (<code>models.reviewer.profile: heavy</code>) reviewer modes, with Astra running the final check. <a href="#judges">Compare judges</a>.</p>
+      <p class="muted bench-setup">All four tools used GPT-6.3 Astra for review. For Kerpeten, we ran GPT-6 Luna Max on Astra’s findings in both default (<code>normal</code>) and <code>heavy</code> (<code>models.reviewer.profile: heavy</code>) reviewer modes, with Astra running the final check. <a href="#judges">Compare judges</a>.</p>
       <div aria-live="polite">
         {ranking.map(({ key, title, note, rows, max }) => (
           <figure data-chart={key} hidden={key !== "f2"}>
@@ -94,7 +94,7 @@ const isKerpeten = (id: string) => id === normal.id || id === heavy.id;
     <section class="bench-section" id="judges" aria-labelledby="judge-heading">
       <p class="overline">Kerpeten · {candidates} fixed candidates</p>
       <h2 id="judge-heading">Why we chose Luna Max</h2>
-      <p class="intro">Luna Max cut the estimated cost by <strong>{saving.toFixed(1)}%</strong> compared with using Astra throughout. It matched one fewer known bug and scored {format(astra.f2 - luna.f2)} F2 points lower. We reused Astra’s original candidates for each judge and ran the final check with Astra.</p>
+      <p class="bench-intro">Luna Max cut the estimated cost by <strong>{saving.toFixed(1)}%</strong> compared with using Astra throughout. It matched one fewer known bug and scored {format(astra.f2 - luna.f2)} F2 points lower. We reused Astra’s original candidates for each judge and ran the final check with Astra.</p>
       <div class="scroll" tabindex="0" role="region" aria-label="Comparison of three Kerpeten judges">
         <table>
           <thead><tr><th scope="col">Kerpeten judge</th><th scope="col">F2</th><th scope="col">Bugs found</th><th scope="col">Comments</th><th scope="col">Precision</th><th scope="col">Est. cost</th><th scope="col">Per PR</th></tr></thead>
@@ -114,7 +114,7 @@ const isKerpeten = (id: string) => id === normal.id || id === heavy.id;
     <section class="bench-section" aria-labelledby="projects-heading">
       <p class="overline">Astra + Luna Max · {projects.length} projects</p>
       <h2 id="projects-heading">Explore all {count} pull requests</h2>
-      <p class="intro">Kerpeten led on F2 in every project — default mode on Grafana and Sentry; heavy mode on Cal.com, Discourse, and Keycloak. Open a project to see the number of reference bugs each run matched per PR.</p>
+      <p class="bench-intro">Kerpeten led on F2 in every project — default mode on Grafana and Sentry; heavy mode on Cal.com, Discourse, and Keycloak. Open a project to see the number of reference bugs each run matched per PR.</p>
       {projects.map(({ name, sample, scores }) => (
         <details class="project">
           <summary><strong>{name}</strong><span>{scores[0].references} known bugs</span><b>{format(Math.max(scores[0].f2, scores[1].f2))} F2</b></summary>
