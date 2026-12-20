@@ -17,7 +17,7 @@ Kerpeten writes comments to GitHub pull requests and GitLab merge requests. Back
 
 ## Follow-up checks
 
-Starting in 0.13.0, the reviewer reuses its session to revisit changed ranges without a finding and look for independent failures. These checks use the existing diff and reads, share the reviewer deadline and consume additional model tokens. If a follow-up fails, the report marks the review as partial and retains the first-pass findings. The [final comment check](/docs/output/#final-comment-check) runs after scoring.
+In `heavy` reviewer mode (`models.reviewer.profile: heavy`), the reviewer reuses its session to revisit changed ranges without a finding and look for independent failures. The default `normal` profile skips this follow-up pass to keep precision high and cost low. When enabled, follow-up checks use the existing diff and reads, share the reviewer deadline and consume additional model tokens; if a follow-up fails, the report marks the review as partial and retains the first-pass findings. The [final comment check](/docs/output/#final-comment-check) runs after scoring in both modes.
 
 ## What is reviewed
 

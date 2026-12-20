@@ -39,7 +39,7 @@
       "comments": 14,
       "usd": 0.82181704
     },
-    "compact": {
+    "normal": {
       "matched": 4,
       "comments": 6,
       "usd": 0.30377287
@@ -85,7 +85,7 @@
       "comments": 29,
       "usd": 0.8787921200000001
     },
-    "compact": {
+    "normal": {
       "matched": 16,
       "comments": 18,
       "usd": 0.60066957
@@ -131,7 +131,7 @@
       "comments": 23,
       "usd": 0.7390591
     },
-    "compact": {
+    "normal": {
       "matched": 8,
       "comments": 10,
       "usd": 0.49190915
@@ -177,7 +177,7 @@
       "comments": 5,
       "usd": 0.3192081
     },
-    "compact": {
+    "normal": {
       "matched": 2,
       "comments": 2,
       "usd": 0.17673691
@@ -223,7 +223,7 @@
       "comments": 5,
       "usd": 0.32081160000000003
     },
-    "compact": {
+    "normal": {
       "matched": 2,
       "comments": 4,
       "usd": 0.1814415
@@ -269,7 +269,7 @@
       "comments": 27,
       "usd": 0.9177946000000001
     },
-    "compact": {
+    "normal": {
       "matched": 10,
       "comments": 13,
       "usd": 0.58397648
@@ -315,7 +315,7 @@
       "comments": 23,
       "usd": 0.68047194
     },
-    "compact": {
+    "normal": {
       "matched": 8,
       "comments": 14,
       "usd": 0.47661236
@@ -361,7 +361,7 @@
       "comments": 31,
       "usd": 0.8255884400000001
     },
-    "compact": {
+    "normal": {
       "matched": 9,
       "comments": 13,
       "usd": 0.50619366
@@ -407,7 +407,7 @@
       "comments": 3,
       "usd": 0.32826785999999997
     },
-    "compact": {
+    "normal": {
       "matched": 2,
       "comments": 2,
       "usd": 0.11701151
@@ -453,7 +453,7 @@
       "comments": 10,
       "usd": 0.35776550000000007
     },
-    "compact": {
+    "normal": {
       "matched": 4,
       "comments": 4,
       "usd": 0.2085382
@@ -499,7 +499,7 @@
       "comments": 24,
       "usd": 0.9689498200000001
     },
-    "compact": {
+    "normal": {
       "matched": 7,
       "comments": 8,
       "usd": 0.33634437
@@ -545,7 +545,7 @@
       "comments": 6,
       "usd": 0.318146
     },
-    "compact": {
+    "normal": {
       "matched": 3,
       "comments": 3,
       "usd": 0.1781203
@@ -591,7 +591,7 @@
       "comments": 12,
       "usd": 0.7045898000000002
     },
-    "compact": {
+    "normal": {
       "matched": 6,
       "comments": 8,
       "usd": 0.52184296
@@ -637,7 +637,7 @@
       "comments": 11,
       "usd": 0.45335734
     },
-    "compact": {
+    "normal": {
       "matched": 3,
       "comments": 7,
       "usd": 0.28441838
@@ -683,7 +683,7 @@
       "comments": 26,
       "usd": 0.7624258
     },
-    "compact": {
+    "normal": {
       "matched": 8,
       "comments": 8,
       "usd": 0.42948158
@@ -729,7 +729,7 @@
       "comments": 4,
       "usd": 0.30095126
     },
-    "compact": {
+    "normal": {
       "matched": 0,
       "comments": 0,
       "usd": 0.1475032
@@ -775,7 +775,7 @@
       "comments": 7,
       "usd": 0.47999694
     },
-    "compact": {
+    "normal": {
       "matched": 3,
       "comments": 5,
       "usd": 0.30782306
@@ -821,7 +821,7 @@
       "comments": 0,
       "usd": 0.09313640000000001
     },
-    "compact": {
+    "normal": {
       "matched": 0,
       "comments": 1,
       "usd": 0.07814286
@@ -867,7 +867,7 @@
       "comments": 14,
       "usd": 0.92145908
     },
-    "compact": {
+    "normal": {
       "matched": 5,
       "comments": 6,
       "usd": 0.55351184
@@ -913,7 +913,7 @@
       "comments": 11,
       "usd": 0.78279276
     },
-    "compact": {
+    "normal": {
       "matched": 4,
       "comments": 5,
       "usd": 0.57811361
@@ -959,7 +959,7 @@
       "comments": 10,
       "usd": 0.64444116
     },
-    "compact": {
+    "normal": {
       "matched": 4,
       "comments": 6,
       "usd": 0.36550706
@@ -1005,7 +1005,7 @@
       "comments": 12,
       "usd": 0.5688970400000001
     },
-    "compact": {
+    "normal": {
       "matched": 5,
       "comments": 9,
       "usd": 0.40256248
@@ -1051,7 +1051,7 @@
       "comments": 2,
       "usd": 0.21824880000000002
     },
-    "compact": {
+    "normal": {
       "matched": 1,
       "comments": 3,
       "usd": 0.1266638
@@ -1097,7 +1097,7 @@
       "comments": 4,
       "usd": 0.48207786
     },
-    "compact": {
+    "normal": {
       "matched": 2,
       "comments": 2,
       "usd": 0.30801562
@@ -1143,7 +1143,7 @@
       "comments": 26,
       "usd": 2.38138766
     },
-    "compact": {
+    "normal": {
       "matched": 12,
       "comments": 17,
       "usd": 1.70183063
@@ -1189,7 +1189,7 @@
       "comments": 9,
       "usd": 0.40367714
     },
-    "compact": {
+    "normal": {
       "matched": 2,
       "comments": 3,
       "usd": 0.20243866
@@ -1235,7 +1235,7 @@
       "comments": 1,
       "usd": 0.2191058
     },
-    "compact": {
+    "normal": {
       "matched": 0,
       "comments": 0,
       "usd": 0.11697105
@@ -1281,7 +1281,7 @@
       "comments": 9,
       "usd": 0.44908101999999994
     },
-    "compact": {
+    "normal": {
       "matched": 5,
       "comments": 5,
       "usd": 0.27100892
@@ -1327,7 +1327,7 @@
       "comments": 0,
       "usd": 0.2404016
     },
-    "compact": {
+    "normal": {
       "matched": 0,
       "comments": 0,
       "usd": 0.079526
@@ -1373,7 +1373,7 @@
       "comments": 10,
       "usd": 0.5754507600000001
     },
-    "compact": {
+    "normal": {
       "matched": 2,
       "comments": 4,
       "usd": 0.35204998

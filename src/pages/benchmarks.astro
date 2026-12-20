@@ -1,6 +1,6 @@
 ---
 import Page from "../layouts/Page.astro";
-import { astra, candidates, compact, compactCostPerPR, costPerPR, count, luna, projects, results, revision, saving, sol, tools } from "../data/benchmarks.ts";
+import { astra, candidates, costPerPR, count, heavy, heavyCostPerPR, luna, normal, projects, results, revision, saving, sol, tools } from "../data/benchmarks.ts";
 import { BENCHMARK_SOURCE_URL } from "../navigation.ts";
 import "../styles/benchmarks.css";
 
@@ -17,15 +17,15 @@ const ranking = metrics.map(({ key, title, note }) => {
   return { key, title, note, rows, max };
 });
 const format = (n: number) => n.toFixed(2);
-const bestOther = results.find((row) => row.id !== "luna" && row.id !== "compact")!;
-const points = format(luna.f2 - bestOther.f2);
+const bestOther = results.find((row) => row.id !== normal.id && row.id !== heavy.id)!;
+const points = format(normal.f2 - bestOther.f2);
 const kodus = results.find((row) => row.id === "kodus")!;
-const isKerpeten = (id: string) => id === luna.id || id === compact.id;
+const isKerpeten = (id: string) => id === normal.id || id === heavy.id;
 ---
 
 <Page
   title="CodeReviewBench results across four review tools | Kerpeten"
-  description={`With GPT-6.3 Astra and GPT-6 Luna Max, Kerpeten scored ${format(luna.f2)} F2 at an estimated $${format(costPerPR)} per PR in our four-tool CodeReviewBench comparison.`}
+  description={`With GPT-6.3 Astra and GPT-6 Luna Max, Kerpeten scored ${format(normal.f2)} F2 at ${format(normal.precision)}% precision and $${format(costPerPR)} per PR (${format(heavy.f2)} F2 in heavy mode) in our four-tool CodeReviewBench comparison.`}
   image="/astra-benchmark.png"
 >
   <div class="bench wrap">
@@ -34,15 +34,15 @@ const isKerpeten = (id: string) => id === luna.id || id === compact.id;
         <p class="overline"><span></span> Kerpeten’s own benchmark · 20 Dec 2026</p>
         <h1>Four review tools.<br />{count} pull requests.</h1>
         <p class="lede">
-          Kerpeten ranked first and second on F2 in our CodeReviewBench comparison.
-          With Astra reviewing and Luna Max judging, default mode found <strong>{luna.matched} of {luna.references} known bugs</strong> at <strong>${format(costPerPR)} per PR</strong>, while <strong>compact mode</strong> led on precision ({format(compact.precision)}%) at <strong>${format(compactCostPerPR)} per PR</strong>.
+          Kerpeten beat every other tool on F2 in both modes in our CodeReviewBench comparison.
+          With Astra reviewing and Luna Max judging, default <strong>normal mode</strong> led all tools on precision (<strong>{format(normal.precision)}%</strong>) at <strong>${format(costPerPR)} per PR</strong>, while <strong>heavy mode</strong> reached <strong>{format(heavy.f2)} F2</strong> ({heavy.matched} of {heavy.references} known bugs) at <strong>${format(heavyCostPerPR)} per PR</strong>.
         </p>
         <p class="links"><a href="#method">How we measured</a><a href="/benchmarks/results.json" download="kerpeten-astra-luna-30.json">Download results ↓</a></p>
       </div>
       <div class="score-stamp">
         <div class="overline">Kerpeten · F2 score</div>
-        <div class="big-score">{format(luna.f2)}</div>
-        <p>+{points} points over {bestOther.name}</p>
+        <div class="big-score">{format(normal.f2)}</div>
+        <p>+{points} over {bestOther.name} · {format(heavy.f2)} in heavy mode</p>
       </div>
     </header>
 
@@ -56,7 +56,7 @@ const isKerpeten = (id: string) => id === luna.id || id === compact.id;
           ))}
         </fieldset>
       </div>
-      <p class="muted setup">All four tools used GPT-6.3 Astra for review. For Kerpeten, we ran GPT-6 Luna Max on Astra’s findings in both default (<code>frontier</code>) and <code>compact</code> reviewer profiles, with Astra running the final check. <a href="#judges">Compare judges</a>.</p>
+      <p class="muted setup">All four tools used GPT-6.3 Astra for review. For Kerpeten, we ran GPT-6 Luna Max on Astra’s findings in both default (<code>normal</code>) and <code>heavy</code> (<code>models.reviewer.profile: heavy</code>) reviewer modes, with Astra running the final check. <a href="#judges">Compare judges</a>.</p>
       <div aria-live="polite">
         {ranking.map(({ key, title, note, rows, max }) => (
           <figure data-chart={key} hidden={key !== "f2"}>
@@ -87,7 +87,7 @@ const isKerpeten = (id: string) => id === luna.id || id === compact.id;
           </tbody>
         </table>
       </div>
-      <p class="readout"><strong>The trade-off</strong> · Kerpeten default found {luna.matched - kodus.matched} more known bugs than Kodus at {format(luna.precision)}% precision. Kerpeten (compact) led all runs on precision at {format(compact.precision)}% and beat both {bestOther.name} and Kodus on F2 at ${format(compactCostPerPR)} per PR (${format(compact.cost)} total vs Kodus’s ${format(kodus.cost)}). PR-Agent cost the least.</p>
+      <p class="readout"><strong>The trade-off</strong> · Kerpeten (default <code>normal</code> mode) led all runs on precision at {format(normal.precision)}% and beat both {bestOther.name} and Kodus on F2 at ${format(costPerPR)} per PR (${format(normal.cost)} total vs Kodus’s ${format(kodus.cost)}). Kerpeten (heavy) found {heavy.matched - kodus.matched} more known bugs than Kodus at ${format(heavyCostPerPR)} per PR. PR-Agent cost the least.</p>
       <p class="muted cost-note">We estimated costs from reported token usage at <a href={`${BENCHMARK_SOURCE_URL}/blob/${revision}/pricing.json`}>fixed API rates</a>, excluding external scoring.</p>
     </section>
 
@@ -114,7 +114,7 @@ const isKerpeten = (id: string) => id === luna.id || id === compact.id;
     <section class="bench-section" aria-labelledby="projects-heading">
       <p class="overline">Astra + Luna Max · {projects.length} projects</p>
       <h2 id="projects-heading">Explore all {count} pull requests</h2>
-      <p class="intro">Kerpeten led on F2 in every project — default mode on Cal.com, Discourse, and Keycloak; compact mode on Grafana and Sentry. Open a project to see the number of reference bugs each run matched per PR.</p>
+      <p class="intro">Kerpeten led on F2 in every project — default mode on Grafana and Sentry; heavy mode on Cal.com, Discourse, and Keycloak. Open a project to see the number of reference bugs each run matched per PR.</p>
       {projects.map(({ name, sample, scores }) => (
         <details class="project">
           <summary><strong>{name}</strong><span>{scores[0].references} known bugs</span><b>{format(Math.max(scores[0].f2, scores[1].f2))} F2</b></summary>
@@ -146,7 +146,7 @@ const isKerpeten = (id: string) => id === luna.id || id === compact.id;
         </div>
         <div>
           <h3>Tools and versions</h3>
-          <p>Each tool reviewed each PR once with GPT-6.3 Astra via ChatGPT. The default Kerpeten run (<a href="https://github.com/KerpetenSH/kerpeten/commit/42b6fd2558bd623da22d313b585eada6991028c8">42b6fd2</a>, 13 Dec 2026) used reviewer v17, judge v19, and Luna Max judging before Astra’s final check. The <code>compact</code> run (0.16.0, 20 Dec 2026) used <code>models.reviewer.profile: compact</code> (compact-v1, no follow-up turn, default 24-call cap, duplicate read guard) with the same Astra + Luna Max pairing on identical SHA-256-verified diffs.</p>
+          <p>Each tool reviewed each PR once with GPT-6.3 Astra via ChatGPT. The default <code>normal</code> Kerpeten run (0.16.0, 20 Dec 2026) used <code>normal-v1</code> (no follow-up turn, default 24-call cap, duplicate read guard) with Luna Max judging before Astra’s final check on identical SHA-256-verified diffs. The <code>heavy</code> run (<a href="https://github.com/KerpetenSH/kerpeten/commit/42b6fd2558bd623da22d313b585eada6991028c8">42b6fd2</a>, 13 Dec 2026; <code>models.reviewer.profile: heavy</code> in 0.16.0) used the full multi-pass reviewer prompt (v17/v20 with follow-up turn), judge v19, and the same Astra + Luna Max pairing.</p>
           <p>We used Open Code Review 1.14.11, Kodus 00d2e18 in normal mode and PR-Agent 0.51.0 in local mode. Kodus and PR-Agent used local adapters.</p>
         </div>
         <div>
