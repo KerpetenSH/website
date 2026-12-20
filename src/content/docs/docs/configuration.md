@@ -93,9 +93,11 @@ Keys and trusted endpoints are verified before any model is called.
 | `max_output_tokens` | Optional, `1–1000000` (not allowed for `chatgpt`) |
 | `context_window` | Optional, `16000–10000000` tokens (overrides provider lookup / 200k default) |
 | `effort` | Optional: `low`, `medium`, `high` (`chatgpt` and Anthropic `claude-haiku-5-5` also accept `xhigh`, `max`) |
+| `profile` | Reviewer only, optional: `frontier` (default) or `compact` (shorter prompt, skips follow-up, defaults `max_tool_calls` to `24`) |
 | `base_url`, `api_key_env` | Optional, for [another endpoint](#another-endpoint) (not allowed for `chatgpt`) |
 
 - **Omitting `max_output_tokens`:** OpenAI/OpenRouter send no cap; Anthropic uses its known model limit (required when using a custom `base_url` or unknown Anthropic model ID).
+- **Choosing `models.reviewer.profile: compact`:** Use for smaller/lower-cost models (e.g. DeepSeek, GLM, local models) or when you want higher precision, fewer comments, and lower cost on frontier models (see the [benchmark](https://kerpeten.sh/benchmarks/)). Override the 24-call default with `limits.max_tool_calls`.
 
 ### The context window
 
@@ -258,7 +260,7 @@ All limits are optional:
 
 ```yaml
 limits:
-  max_tool_calls: 40                  # per diff part (1-1000; default unlimited)
+  max_tool_calls: 40                  # per diff part (1-1000; default unlimited, or 24 on compact profile)
   max_duration_minutes: 60            # whole reviewer stage (1-360; default 60)
   max_reviewer_parallel: 4            # concurrent part sessions (1-16; 1 = single session)
   max_judge_tool_calls: 15            # per finding (1-1000; default unlimited)

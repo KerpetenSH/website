@@ -1,6 +1,6 @@
 ---
 import Page from "../layouts/Page.astro";
-import { astra, candidates, costPerPR, count, luna, projects, results, revision, saving, sol, tools } from "../data/benchmarks.ts";
+import { astra, candidates, compact, compactCostPerPR, costPerPR, count, luna, projects, results, revision, saving, sol, tools } from "../data/benchmarks.ts";
 import { BENCHMARK_SOURCE_URL } from "../navigation.ts";
 import "../styles/benchmarks.css";
 
@@ -17,8 +17,10 @@ const ranking = metrics.map(({ key, title, note }) => {
   return { key, title, note, rows, max };
 });
 const format = (n: number) => n.toFixed(2);
-const points = format(luna.f2 - results[1].f2);
+const bestOther = results.find((row) => row.id !== "luna" && row.id !== "compact")!;
+const points = format(luna.f2 - bestOther.f2);
 const kodus = results.find((row) => row.id === "kodus")!;
+const isKerpeten = (id: string) => id === luna.id || id === compact.id;
 ---
 
 <Page
@@ -29,18 +31,18 @@ const kodus = results.find((row) => row.id === "kodus")!;
   <div class="bench wrap">
     <header class="bench-hero">
       <div>
-        <p class="overline"><span></span> Kerpeten’s own benchmark · 13 Dec 2026</p>
+        <p class="overline"><span></span> Kerpeten’s own benchmark · 20 Dec 2026</p>
         <h1>Four review tools.<br />{count} pull requests.</h1>
         <p class="lede">
-          Kerpeten ranked first on F2 in our CodeReviewBench comparison.
-          With Astra reviewing and Luna Max judging, it found <strong>{luna.matched} of {luna.references} known bugs</strong> at an estimated <strong>${format(costPerPR)} per PR</strong>.
+          Kerpeten ranked first and second on F2 in our CodeReviewBench comparison.
+          With Astra reviewing and Luna Max judging, default mode found <strong>{luna.matched} of {luna.references} known bugs</strong> at <strong>${format(costPerPR)} per PR</strong>, while <strong>compact mode</strong> led on precision ({format(compact.precision)}%) at <strong>${format(compactCostPerPR)} per PR</strong>.
         </p>
         <p class="links"><a href="#method">How we measured</a><a href="/benchmarks/results.json" download="kerpeten-astra-luna-30.json">Download results ↓</a></p>
       </div>
       <div class="score-stamp">
         <div class="overline">Kerpeten · F2 score</div>
         <div class="big-score">{format(luna.f2)}</div>
-        <p>+{points} points over {results[1].name}</p>
+        <p>+{points} points over {bestOther.name}</p>
       </div>
     </header>
 
@@ -54,14 +56,14 @@ const kodus = results.find((row) => row.id === "kodus")!;
           ))}
         </fieldset>
       </div>
-      <p class="muted setup">All four tools used GPT-6.3 Astra for review. For Kerpeten, we ran GPT-6 Luna Max on Astra’s saved findings and used Astra for the final check. <a href="#judges">Compare judges</a>.</p>
+      <p class="muted setup">All four tools used GPT-6.3 Astra for review. For Kerpeten, we ran GPT-6 Luna Max on Astra’s findings in both default (<code>frontier</code>) and <code>compact</code> reviewer profiles, with Astra running the final check. <a href="#judges">Compare judges</a>.</p>
       <div aria-live="polite">
         {ranking.map(({ key, title, note, rows, max }) => (
           <figure data-chart={key} hidden={key !== "f2"}>
             <figcaption><b>{title}</b> · {title === "Cost" ? "USD" : "0–100"}</figcaption>
             <ol>
               {rows.map((row) => (
-                <li class:list={["bar", { primary: row.id === luna.id }]}>
+                <li class:list={["bar", { primary: isKerpeten(row.id) }]}>
                   <span>{row.name}</span>
                   <div class="track" aria-hidden="true"><div style={`width:${row[key] * 100 / max}%`}></div></div>
                   <strong>{key === "cost" && "$"}{format(row[key])}{(key === "precision" || key === "recall") && "%"}</strong>
@@ -72,12 +74,12 @@ const kodus = results.find((row) => row.id === "kodus")!;
           </figure>
         ))}
       </div>
-      <div class="scroll" tabindex="0" role="region" aria-label="All four tools and their scores">
+      <div class="scroll" tabindex="0" role="region" aria-label="All tools and their scores">
         <table>
           <thead><tr><th scope="col">Tool</th><th scope="col">F2</th><th scope="col">Bugs found</th><th scope="col">Comments</th><th scope="col">Recall</th><th scope="col">Precision</th><th scope="col">Est. cost</th></tr></thead>
           <tbody>
             {results.map((row) => (
-              <tr class:list={{ primary: row.id === luna.id }}>
+              <tr class:list={{ primary: isKerpeten(row.id) }}>
                 <th scope="row">{row.name}</th><td>{format(row.f2)}</td><td>{row.matched}</td><td>{row.comments}</td>
                 <td>{format(row.recall)}%</td><td>{format(row.precision)}%</td><td>${format(row.cost)}</td>
               </tr>
@@ -85,7 +87,7 @@ const kodus = results.find((row) => row.id === "kodus")!;
           </tbody>
         </table>
       </div>
-      <p class="readout"><strong>The trade-off</strong> · Kerpeten found {luna.matched - kodus.matched} more known bugs than Kodus and produced {luna.comments - kodus.comments} more comments. Kodus had the highest precision at {format(kodus.precision)}%. PR-Agent cost the least.</p>
+      <p class="readout"><strong>The trade-off</strong> · Kerpeten default found {luna.matched - kodus.matched} more known bugs than Kodus at {format(luna.precision)}% precision. Kerpeten (compact) led all runs on precision at {format(compact.precision)}% and beat both {bestOther.name} and Kodus on F2 at ${format(compactCostPerPR)} per PR (${format(compact.cost)} total vs Kodus’s ${format(kodus.cost)}). PR-Agent cost the least.</p>
       <p class="muted cost-note">We estimated costs from reported token usage at <a href={`${BENCHMARK_SOURCE_URL}/blob/${revision}/pricing.json`}>fixed API rates</a>, excluding external scoring.</p>
     </section>
 
@@ -112,10 +114,10 @@ const kodus = results.find((row) => row.id === "kodus")!;
     <section class="bench-section" aria-labelledby="projects-heading">
       <p class="overline">Astra + Luna Max · {projects.length} projects</p>
       <h2 id="projects-heading">Explore all {count} pull requests</h2>
-      <p class="intro">Kerpeten led on F2 in each project. Open a project to see the number of reference bugs each tool matched per PR. Each project score pools its six reviews.</p>
+      <p class="intro">Kerpeten led on F2 in every project — default mode on Cal.com, Discourse, and Keycloak; compact mode on Grafana and Sentry. Open a project to see the number of reference bugs each run matched per PR.</p>
       {projects.map(({ name, sample, scores }) => (
         <details class="project">
-          <summary><strong>{name}</strong><span>{scores[0].references} known bugs</span><b>{format(scores[0].f2)} F2</b></summary>
+          <summary><strong>{name}</strong><span>{scores[0].references} known bugs</span><b>{format(Math.max(scores[0].f2, scores[1].f2))} F2</b></summary>
           <div class="scroll" tabindex="0" role="region" aria-label={`${name} PR results`}>
             <table class="pr-table">
               <thead><tr><th scope="col">Pull request</th><th scope="col">Known</th>{tools.map((tool) => <th scope="col">{tool.name}</th>)}</tr></thead>
@@ -144,7 +146,7 @@ const kodus = results.find((row) => row.id === "kodus")!;
         </div>
         <div>
           <h3>Tools and versions</h3>
-          <p>Each tool reviewed each PR once with GPT-6.3 Astra via ChatGPT. The pre-release build of Kerpeten <a href="https://github.com/KerpetenSH/kerpeten/commit/42b6fd2558bd623da22d313b585eada6991028c8">42b6fd2</a> used reviewer v17, judge v19 and a summary threshold of 30. Luna Max verified the saved candidates before Astra’s final check.</p>
+          <p>Each tool reviewed each PR once with GPT-6.3 Astra via ChatGPT. The default Kerpeten run (<a href="https://github.com/KerpetenSH/kerpeten/commit/42b6fd2558bd623da22d313b585eada6991028c8">42b6fd2</a>, 13 Dec 2026) used reviewer v17, judge v19, and Luna Max judging before Astra’s final check. The <code>compact</code> run (0.16.0, 20 Dec 2026) used <code>models.reviewer.profile: compact</code> (compact-v1, no follow-up turn, default 24-call cap, duplicate read guard) with the same Astra + Luna Max pairing on identical SHA-256-verified diffs.</p>
           <p>We used Open Code Review 1.14.11, Kodus 00d2e18 in normal mode and PR-Agent 0.51.0 in local mode. Kodus and PR-Agent used local adapters.</p>
         </div>
         <div>
