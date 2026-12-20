@@ -1,7 +1,8 @@
 import cases from "./astra-30.json";
 
 export const tools = [
-  { id: "luna", name: "Kerpeten" },
+  { id: "normal", name: "Kerpeten" },
+  { id: "luna", name: "Kerpeten (heavy)" },
   { id: "ocr", name: "Open Code Review" },
   { id: "kodus", name: "Kodus" },
   { id: "prAgent", name: "PR-Agent" },
@@ -37,12 +38,15 @@ export function score(run: Run, sample = cases) {
 
 export const results = tools.map((tool) => score(tool)).sort((a, b) => b.f2 - a.f2);
 export const [astra, sol, luna] = judges.map((judge) => score(judge));
+export const normal = score(tools[0]);
+export const heavy = score(tools[1]);
 export const projects = [...new Set(cases.map((row) => row.project))].map((name) => {
   const sample = cases.filter((row) => row.project === name);
   return { name, sample, scores: tools.map((tool) => score(tool, sample)) };
 });
 export const count = cases.length;
-export const costPerPR = luna.cost / count;
+export const costPerPR = normal.cost / count;
+export const heavyCostPerPR = heavy.cost / count;
 export const candidates = cases.reduce((sum, row) => sum + row.candidates, 0);
 export const saving = 100 * (1 - luna.cost / astra.cost);
 export const revision = "69b24c1ceacbd5d222116c18474f2d93747fa0a4";

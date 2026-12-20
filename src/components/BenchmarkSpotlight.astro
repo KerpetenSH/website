@@ -1,11 +1,12 @@
 ---
-import { costPerPR, count, luna, results } from "../data/benchmarks.ts";
+import { costPerPR, count, heavy, normal, results } from "../data/benchmarks.ts";
 import { BENCHMARKS_URL } from "../navigation.ts";
 
+const standardResults = results.filter((row) => row.id !== heavy.id);
 const metrics = [
-  { value: `#${results.findIndex((row) => row.id === luna.id) + 1}`, total: results.length, label: "By F2 in our test" },
-  { value: luna.f2.toFixed(2), label: "F2 score" },
-  { value: luna.matched, total: luna.references, label: "Known bugs found" },
+  { value: `#${standardResults.findIndex((row) => row.id === normal.id) + 1}`, total: standardResults.length, label: "By F2 across 4 tools" },
+  { value: normal.f2.toFixed(2), label: `F2 score (${heavy.f2.toFixed(2)} heavy)` },
+  { value: `${normal.precision.toFixed(2)}%`, label: "Precision (#1 overall)" },
   { value: `$${costPerPR.toFixed(2)}`, label: "Est. cost per PR" },
 ];
 ---
