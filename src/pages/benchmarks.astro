@@ -1,6 +1,6 @@
 ---
 import Page from "../layouts/Page.astro";
-import { astra, candidates, costPerPR, count, heavy, heavyCostPerPR, luna, normal, projects, results, revision, saving, sol, tools } from "../data/benchmarks.ts";
+import { astra, candidates, costPerPR, count, heavy, heavyCostPerPR, kodusHeavy, kodusHeavyCostPerPR, luna, normal, projects, results, revision, saving, sol, tools } from "../data/benchmarks.ts";
 import { BENCHMARK_SOURCE_URL } from "../navigation.ts";
 import "../styles/benchmarks.css";
 
@@ -17,9 +17,10 @@ const ranking = metrics.map(({ key, title, note }) => {
   return { key, title, note, rows, max };
 });
 const format = (n: number) => n.toFixed(2);
-const bestOther = results.find((row) => row.id !== normal.id && row.id !== heavy.id)!;
+const bestOther = results.find((row) => row.id !== normal.id && row.id !== heavy.id && row.id !== kodusHeavy.id)!;
 const points = format(normal.f2 - bestOther.f2);
 const kodus = results.find((row) => row.id === "kodus")!;
+const heavySavingMultiple = (kodusHeavy.cost / heavy.cost).toFixed(1);
 const isKerpeten = (id: string) => id === normal.id || id === heavy.id;
 ---
 
@@ -34,8 +35,8 @@ const isKerpeten = (id: string) => id === normal.id || id === heavy.id;
         <p class="overline"><span></span> Kerpeten’s own benchmark · 20 Dec 2026</p>
         <h1>Four review tools.<br />{count} pull requests.</h1>
         <p class="lede">
-          Kerpeten beat every other tool on F2 in both modes in our CodeReviewBench comparison.
-          With Astra reviewing and Luna Max judging, default <strong>normal mode</strong> led all tools on precision (<strong>{format(normal.precision)}%</strong>) at <strong>${format(costPerPR)} per PR</strong>, while <strong>heavy mode</strong> reached <strong>{format(heavy.f2)} F2</strong> ({heavy.matched} of {heavy.references} known bugs) at <strong>${format(heavyCostPerPR)} per PR</strong>.
+          In our blind-scored CodeReviewBench comparison, Kerpeten beat every other tool on F2 in both default and heavy modes.
+          With Astra reviewing and Luna Max judging, default <strong>normal mode</strong> led all runs on precision (<strong>{format(normal.precision)}%</strong>) at <strong>${format(costPerPR)} per PR</strong>, while <strong>heavy mode</strong> reached <strong>{format(heavy.f2)} F2</strong> and found the most known bugs overall (<strong>{heavy.matched} of {heavy.references}</strong>, {format(heavy.recall)}% recall) at <strong>${format(heavyCostPerPR)} per PR</strong> — {heavySavingMultiple}× less than Kodus’s published heavy run (${format(kodusHeavyCostPerPR)} per PR).
         </p>
         <p class="links"><a href="#method">How we measured</a><a href="/benchmarks/results.json" download="kerpeten-astra-luna-30.json">Download results ↓</a></p>
       </div>
@@ -56,7 +57,7 @@ const isKerpeten = (id: string) => id === normal.id || id === heavy.id;
           ))}
         </fieldset>
       </div>
-      <p class="muted bench-setup">All four tools used GPT-6.3 Astra for review. For Kerpeten, we ran GPT-6 Luna Max on Astra’s findings in both default (<code>normal</code>) and <code>heavy</code> (<code>models.reviewer.profile: heavy</code>) reviewer modes, with Astra running the final check. <a href="#judges">Compare judges</a>.</p>
+      <p class="muted bench-setup">All four tools used GPT-6.3 Astra for review. For Kerpeten, we ran GPT-6 Luna Max on Astra’s findings in both default (<code>normal</code>) and <code>heavy</code> (<code>models.reviewer.profile: heavy</code>) reviewer modes, with Astra running the final check. <a href="#judges">Compare judges</a>. <strong>Kodus (heavy)*</strong> is Kodus’s own published heavy scorecard on the same 30 PRs (scored with Claude Opus 5.5 at OpenAI API rates; see <a href="#method">How we measured</a>).</p>
       <div aria-live="polite">
         {ranking.map(({ key, title, note, rows, max }) => (
           <figure data-chart={key} hidden={key !== "f2"}>
@@ -87,8 +88,8 @@ const isKerpeten = (id: string) => id === normal.id || id === heavy.id;
           </tbody>
         </table>
       </div>
-      <p class="readout"><strong>The trade-off</strong> · Kerpeten (default <code>normal</code> mode) led all runs on precision at {format(normal.precision)}% and beat both {bestOther.name} and Kodus on F2 at ${format(costPerPR)} per PR (${format(normal.cost)} total vs Kodus’s ${format(kodus.cost)}). Kerpeten (heavy) found {heavy.matched - kodus.matched} more known bugs than Kodus at ${format(heavyCostPerPR)} per PR. PR-Agent cost the least.</p>
-      <p class="muted cost-note">We estimated costs from reported token usage at <a href={`${BENCHMARK_SOURCE_URL}/blob/${revision}/pricing.json`}>fixed API rates</a>, excluding external scoring.</p>
+      <p class="readout"><strong>The trade-off</strong> · Kerpeten (default <code>normal</code> mode) led all runs on precision at {format(normal.precision)}% and beat every other blind-scored tool on F2 at ${format(costPerPR)} per PR (${format(normal.cost)} total vs Kodus’s ${format(kodus.cost)}). Kerpeten (heavy) matched the most known bugs of any run ({heavy.matched} vs Kodus heavy’s {kodusHeavy.matched}) at ${format(heavyCostPerPR)} per PR — {heavySavingMultiple}× cheaper than Kodus’s published heavy run (${format(kodusHeavy.cost)}, ${format(kodusHeavyCostPerPR)} per PR). PR-Agent cost the least.</p>
+      <p class="muted cost-note">We estimated costs from reported token usage at <a href={`${BENCHMARK_SOURCE_URL}/blob/${revision}/pricing.json`}>fixed API rates</a>, excluding external scoring. <strong>Kodus (heavy)*</strong> uses Kodus’s published OpenAI API scorecard (<a href={`${BENCHMARK_SOURCE_URL}/blob/${revision}/data-v3/scorecards/heavy/gpt-6.3-astra.json`}>heavy/gpt-6.3-astra.json</a>), scored with Claude Opus 5.5 rather than our blind GPT-6.2 Sol matcher.</p>
     </section>
 
     <section class="bench-section" id="judges" aria-labelledby="judge-heading">
@@ -114,7 +115,7 @@ const isKerpeten = (id: string) => id === normal.id || id === heavy.id;
     <section class="bench-section" aria-labelledby="projects-heading">
       <p class="overline">Astra + Luna Max · {projects.length} projects</p>
       <h2 id="projects-heading">Explore all {count} pull requests</h2>
-      <p class="bench-intro">Kerpeten led on F2 in every project — default mode on Grafana and Sentry; heavy mode on Cal.com, Discourse, and Keycloak. Open a project to see the number of reference bugs each run matched per PR.</p>
+      <p class="bench-intro">Among blind-scored runs, Kerpeten led on F2 in every project — default mode on Grafana and Sentry; heavy mode on Cal.com, Discourse, and Keycloak — and outperformed Kodus’s published heavy run on four of five projects. Open a project to see the number of reference bugs each run matched per PR.</p>
       {projects.map(({ name, sample, scores }) => (
         <details class="project">
           <summary><strong>{name}</strong><span>{scores[0].references} known bugs</span><b>{format(Math.max(scores[0].f2, scores[1].f2))} F2</b></summary>
@@ -147,11 +148,11 @@ const isKerpeten = (id: string) => id === normal.id || id === heavy.id;
         <div>
           <h3>Tools and versions</h3>
           <p>Each tool reviewed each PR once with GPT-6.3 Astra via ChatGPT. The default <code>normal</code> Kerpeten run (0.16.0, 20 Dec 2026) used <code>normal-v1</code> (no follow-up turn, default 24-call cap, duplicate read guard) with Luna Max judging before Astra’s final check on identical SHA-256-verified diffs. The <code>heavy</code> run (<a href="https://github.com/KerpetenSH/kerpeten/commit/42b6fd2558bd623da22d313b585eada6991028c8">42b6fd2</a>, 13 Dec 2026; <code>models.reviewer.profile: heavy</code> in 0.16.0) used the full multi-pass reviewer prompt (v17/v20 with follow-up turn), judge v19, and the same Astra + Luna Max pairing.</p>
-          <p>We used Open Code Review 1.14.11, Kodus 00d2e18 in normal mode and PR-Agent 0.51.0 in local mode. Kodus and PR-Agent used local adapters.</p>
+          <p>We used Open Code Review 1.14.11, Kodus 00d2e18 in normal mode and PR-Agent 0.51.0 in local mode. Kodus and PR-Agent used local adapters. For reference, <strong>Kodus (heavy)*</strong> reproduces Kodus’s published heavy scorecard (<a href={`${BENCHMARK_SOURCE_URL}/blob/${revision}/data-v3/scorecards/heavy/gpt-6.3-astra.json`}>12 Dec 2026</a>) on the same 30 PRs, which ran directly on OpenAI’s API (${format(kodusHeavy.cost)} at the same <code>pricing.json</code> rates).</p>
         </div>
         <div>
           <h3>Scoring</h3>
-          <p>Only the external scorer, GPT-6.2 Sol at medium effort, saw the reference bugs. We hid tool names and counted each bug once per tool when a comment matched both the issue and its location.</p>
+          <p>Only the external scorer, GPT-6.2 Sol at medium effort, saw the reference bugs for our runs. We hid tool names and counted each bug once per tool when a comment matched both the issue and its location. Kodus’s published <strong>Kodus (heavy)*</strong> scorecard was scored by Kodus using Claude Opus 5.5 on the same <code>gold-v9</code> references.</p>
           <p>We pooled counts across all 30 PRs. F2 gives more weight to recall. On a 100-point scale, the formula is <code>500 × matches / (4 × known bugs + comments)</code>.</p>
         </div>
       </div>
