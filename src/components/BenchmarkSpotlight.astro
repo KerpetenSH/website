@@ -1,8 +1,8 @@
 ---
-import { costPerPR, count, heavy, normal, results } from "../data/benchmarks.ts";
+import { costPerPR, count, heavy, kodusHeavy, normal, results } from "../data/benchmarks.ts";
 import { BENCHMARKS_URL } from "../navigation.ts";
 
-const standardResults = results.filter((row) => row.id !== heavy.id);
+const standardResults = results.filter((row) => row.id !== heavy.id && row.id !== kodusHeavy.id);
 const metrics = [
   { value: `#${standardResults.findIndex((row) => row.id === normal.id) + 1}`, total: standardResults.length, label: "By F2 across 4 tools" },
   { value: normal.f2.toFixed(2), label: `F2 score (${heavy.f2.toFixed(2)} heavy)` },
