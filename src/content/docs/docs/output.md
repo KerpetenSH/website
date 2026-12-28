@@ -156,7 +156,7 @@ A single file whose diff exceeds the **input limit** is cut there (`diff_cut_at`
 <details>
 <summary>Full JSON structure (--json): top-level keys, finding, judge_error, usage, config, and parts</summary>
 
-Top-level keys: `merge_request` (with `--mr`), `config`, `review_scope` (`full` | `incremental`), `reviewed_from_sha`, `full_fallback_reason`, `parts`, `not_reviewed_files`, `skipped_files`, `skills` / `skipped_skills` / `unlisted_skill_sources` (when present), `findings`, `comment_plan`, `thumbs_downs_unread` (when a 👎 could not be read), `guide` (when [on](/docs/review-guide/)), `usage`.
+Top-level keys: `merge_request` (with `--mr`), `config`, `review_scope` (`full` | `incremental`), `reviewed_from_sha`, `full_fallback_reason`, `parts`, `not_reviewed_files`, `skipped_files`, `skills` / `skipped_skills` / `unlisted_skill_sources` (when present), `findings`, `comment_plan`, `thumbs_downs_unread` (when a 👎 could not be read), `guide` (when [on](/docs/review-guide/)), `extra_reviews` (when [set](/docs/extra-reviews/#json)), `usage`.
 
 ```json
 {
