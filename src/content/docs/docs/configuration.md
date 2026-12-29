@@ -50,7 +50,6 @@ limits:
 | [`scoring`](#scoring) | Weights for impact, trigger, hard fix, and unverified penalty | See [Scoring](#scoring) |
 | [`thresholds`](#thresholds) | Minimum scores for `inline` and `summary` | `60` / `30` |
 | [`openrouter`](#openrouter) | `zdr`: zero data retention on OpenRouter | `zdr: true` |
-| `backend` | `url`: [backend](/docs/api/) URL (validated, unused yet) | *(none)* |
 
 ## Which file a review reads
 
@@ -60,6 +59,7 @@ A review reads `.kerpeten.yml` from `--base` (or the PR/MR base commit) rather t
 
 - **Edits to `.kerpeten.yml`:** Take effect after merge (logged as `"configuration of the change not in force"` and noted in the summary comment).
 - **First-time setup:** If the base branch has no valid `.kerpeten.yml`, Kerpeten falls back to the working copy (`config_from=change`).
+- **With a backend:** The settings of your [organization](/docs/api/#settings-rules-and-skills-of-an-organization) stand under those of the file. The address of the backend is never read from the file.
 - **One exception:** [`platform`](#platform) is read from the working copy because the PR is fetched before its base commit is known.
 
 ## `kerpeten init`
