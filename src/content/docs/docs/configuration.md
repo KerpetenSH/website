@@ -45,6 +45,7 @@ limits:
 | [`skills`](#skills) | `paths` holding repository [skills](/docs/skills/) | `[".kerpeten/skills"]` |
 | [`mcp`](#mcp-servers) | [MCP servers](/docs/mcp/) whose skills and tools a review may use | *(none)* |
 | [`guide`](#review-guide) | `enabled`: write a [review guide](/docs/review-guide/) on the PR or MR | `false` |
+| [`extra_reviews`](#extra-reviews) | Up to three [extra reviews](/docs/extra-reviews/) with a prompt of your own | *(none)* |
 | [`limits`](#limits) | Tool call, duration, parallelism, and line-comment caps | Unlimited calls, 60m, 4/1 parallel, 10 inline |
 | [`scoring`](#scoring) | Weights for impact, trigger, hard fix, and unverified penalty | See [Scoring](#scoring) |
 | [`thresholds`](#thresholds) | Minimum scores for `inline` and `summary` | `60` / `30` |
@@ -252,6 +253,18 @@ models:
   guide:            # optional, next to reviewer and judge
     provider: openrouter
     model: <model-id>
+```
+
+## Extra reviews
+
+`extra_reviews` adds up to three [reviews of your own](/docs/extra-reviews/), each with a name and a `prompt`. The judge only says whether their findings are valid: [scoring](#scoring) and [thresholds](#thresholds) do not apply to them. Each one costs about as much as another normal review.
+
+```yaml
+extra_reviews:
+  performance:
+    prompt: |
+      You review only performance. Look for queries inside loops,
+      lists without a limit, and work repeated for every request.
 ```
 
 ## Limits
