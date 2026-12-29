@@ -76,6 +76,28 @@ jobs:
           KERPETEN_BACKEND_TOKEN: ${{ secrets.KERPETEN_BACKEND_TOKEN }}
 ```
 
+## Move a project to another platform
+
+When a project goes from GitHub to GitLab, or the other way, an admin gives it its new identity in the backend. The findings your team turned down go with it, and its earlier runs stay in its list. Do this before the first review on the new platform.
+
+```sh
+curl -X POST "$KERPETEN_BACKEND_URL/v1/projects/<project id>/move" \
+  -H "Authorization: Bearer <admin token>" \
+  -H 'Content-Type: application/json' \
+  -d '{"platform_kind":"gitlab","platform_host":"gitlab.com","external_project_id":"4242"}'
+```
+
+A review can then be written again to the merge request of the same commits:
+
+```sh
+kerpeten replay --run <run id> --mr 12
+```
+
+- No model is called. The comments are the ones of the first time, and the summary says that it is a replay.
+- The merge request has to contain the commit the run reviewed, and it has to be checked out.
+- A finding that already has a comment there is not written twice. One in a file that changed since goes to the summary.
+- `--dry-run` shows the comments and writes nothing.
+
 ## Settings, rules and skills of an organization
 
 An organization can set these once for all its projects. A review of a pull request asks for them before it starts; a review of a local branch does not.
