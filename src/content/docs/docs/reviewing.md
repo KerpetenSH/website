@@ -12,7 +12,7 @@ kerpeten review --mr 12
 ```
 
 :::note[Status]
-Kerpeten writes comments to GitHub pull requests and GitLab merge requests. Backend reporting is not wired yet. See also [PR and MR comments](/docs/comments/) and [Judge, output and large diffs](/docs/output/).
+Kerpeten writes comments to GitHub pull requests and GitLab merge requests. It can also send its results to a [backend](/docs/api/). See also [PR and MR comments](/docs/comments/) and [Judge, output and large diffs](/docs/output/).
 :::
 
 ## Follow-up checks
