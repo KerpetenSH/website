@@ -1,0 +1,63 @@
+---
+import CopyButton from "./CopyButton.astro";
+
+interface Props {
+  href: string;
+}
+
+const { href } = Astro.props;
+const install = "bun add -g kerpeten kerpeten-studio";
+const alt = "A finished review in Kerpeten Studio: the findings of a pull request with their code, score and priority";
+---
+
+<figure>
+  <img class="light" src="/studio/review-light.webp" alt={alt} width="1380" height="860" loading="lazy" />
+  <img class="dark" src="/studio/review.webp" alt={alt} width="1380" height="860" loading="lazy" />
+</figure>
+<div class="install">
+  <a class="button" href={href}>Set up Studio</a>
+  <div class="cmd" data-copy-block>
+    <span class="cmd-prompt" aria-hidden="true">$</span>
+    <code data-copy-text>{install}</code>
+    <CopyButton text={install} label="Copy the Studio install command" />
+  </div>
+</div>
+
+<style>
+  figure {
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid var(--k-line);
+    border-radius: 10px;
+    background: var(--k-surface);
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .install,
+  .cmd,
+  .cmd code {
+    min-width: 0;
+  }
+
+  .cmd code {
+    overflow-x: auto;
+  }
+
+  @media (max-width: 32rem) {
+    .cmd {
+      gap: 0.45rem;
+      padding-inline: 0.75rem 0.4rem;
+      font-size: 0.76rem;
+    }
+  }
+
+  :global([data-theme="dark"]) .light,
+  :global(:root:not([data-theme="dark"])) .dark {
+    display: none;
+  }
+</style>

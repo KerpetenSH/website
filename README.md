@@ -1,6 +1,6 @@
 # Kerpeten website
 
-The website and the docs of [Kerpeten](https://github.com/KerpetenSH/kerpeten), the open source code review harness, and of [harness-kit](https://github.com/KerpetenSH/harness-kit). It is built with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build). The `site` workflow builds it on a pull request and publishes it to GitHub Pages, at `https://kerpeten.sh`, on a push to `master`.
+The website and the docs of [Kerpeten](https://github.com/KerpetenSH/kerpeten), the open source code review harness, of [Kerpeten Studio](https://github.com/KerpetenSH/kerpeten-studio) and of [harness-kit](https://github.com/KerpetenSH/harness-kit). It is built with [Astro](https://astro.build) and [Starlight](https://starlight.astro.build). The `site` workflow builds it on a pull request and publishes it to GitHub Pages, at `https://kerpeten.sh`, on a push to `master`.
 
 ## The rule
 
@@ -21,13 +21,13 @@ bun run dev
 
 | Address | File |
 | --- | --- |
-| `/` | `src/pages/index.astro`, the start page. Its visuals include `src/components/ReviewStack.astro` (opening illustration), `BenchmarkSpotlight.astro` (benchmark summary), `ReviewFlow.astro` (how a review runs), `PipelineRuns.astro` (three runs of a pipeline) and `FeatureGrid.astro` in the same folder, and `SetupSteps.astro` shows the three steps of a pipeline setup |
+| `/` | `src/pages/index.astro`, the start page. Its visuals include `src/components/ReviewStack.astro` (opening illustration), `BenchmarkSpotlight.astro` (benchmark summary), `ReviewFlow.astro` (how a review runs), `PipelineRuns.astro` (three runs of a pipeline), `StudioShot.astro` (Kerpeten Studio) and `FeatureGrid.astro` in the same folder, and `SetupSteps.astro` shows the three steps of a pipeline setup |
 | `/benchmarks/` | `src/pages/benchmarks.astro`, the benchmark report and 30-PR breakdown backed by `src/data/benchmarks.ts` and `src/styles/benchmarks.css` |
 | `/docs/` | `src/content/docs/docs/index.md`, the Getting started page |
 | `/docs/<name>/` | `src/content/docs/docs/<name>.md`, or `<name>/index.md` |
 | `/llms.txt`, `/llms-full.txt`, `/raw/...` | Written by `scripts/generate-llms.ts` before every build; not in git |
 
-The docs have four sections: Kerpeten, CI/CD, harness-kit and API. `DOC_SECTIONS` in `src/navigation.ts` lists the pages of each one in order. The sidebar, the links of the start page and `llms.txt` are all built from that list. The top navigation calls the Kerpeten section Docs.
+The docs have five sections: Kerpeten, CI/CD, Studio, harness-kit and API. `DOC_SECTIONS` in `src/navigation.ts` lists the pages of each one in order. The sidebar, the links of the start page and `llms.txt` are all built from that list. The top navigation calls the Kerpeten section Docs.
 
 The look is in four files: `src/styles/tokens.css` (the colors and the two fonts, for both themes), `src/styles/backdrop.css` (the grain and the glow behind every page), `src/styles/landing.css` (the start page) and `src/styles/docs.css` (the docs).
 

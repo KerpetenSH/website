@@ -32,6 +32,12 @@ export const DOC_SECTIONS: readonly DocSection[] = [
     pages: ["docs/ci", "docs/ci/github-actions", "docs/ci/gitlab-ci"],
   },
   {
+    label: "Studio",
+    summary:
+      "A desktop app for Kerpeten. It lists your open pull requests and merge requests, reviews one with a click and posts the findings you pick.",
+    pages: ["docs/studio"],
+  },
+  {
     label: "harness-kit",
     summary:
       "A TypeScript IoC framework for Bun to build permission-gated, budgeted LLM harnesses, workflows and CLIs.",
@@ -71,6 +77,10 @@ export const KERPETEN_URL = "https://github.com/KerpetenSH/kerpeten";
 
 export const KIT_URL = "https://github.com/KerpetenSH/harness-kit";
 
+export const STUDIO_URL = "https://github.com/KerpetenSH/kerpeten-studio";
+
 export const NPM_URL = "https://www.npmjs.com/package/kerpeten";
+
+export const STUDIO_NPM_URL = "https://www.npmjs.com/package/kerpeten-studio";
 
 export const KIT_NPM_URL = "https://www.npmjs.com/package/@kerpetensh/harness-kit";
