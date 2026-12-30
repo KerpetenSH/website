@@ -9,7 +9,7 @@
  */
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { DOC_SECTIONS, KERPETEN_URL, KIT_NPM_URL, KIT_URL, NPM_URL, SITE_URL } from "../src/navigation.ts";
+import { DOC_SECTIONS, KERPETEN_URL, KIT_NPM_URL, KIT_URL, NPM_URL, SITE_URL, STUDIO_NPM_URL, STUDIO_URL } from "../src/navigation.ts";
 
 interface Page {
   readonly slug: string;
@@ -32,17 +32,19 @@ const RAW = join(PUBLIC, "raw");
 
 const HEADER = `# Kerpeten
 
-> Kerpeten is an open source code review harness. A reviewer model finds defects in a change, and a judge model checks each finding against the code. harness-kit is the framework it is built on.
+> Kerpeten is an open source code review harness. A reviewer model finds defects in a change, and a judge model checks each finding against the code. Kerpeten Studio is its desktop app. harness-kit is the framework it is built on.
 
 - Documentation: ${SITE_URL}/docs/
 - Benchmarks: ${SITE_URL}/benchmarks/
 - Kerpeten on GitHub: ${KERPETEN_URL}
+- Kerpeten Studio on GitHub: ${STUDIO_URL}
 - harness-kit on GitHub: ${KIT_URL}
 `;
 
 const FOOTER = `## Optional
 
 - [kerpeten on npm](${NPM_URL})
+- [kerpeten-studio on npm](${STUDIO_NPM_URL})
 - [@kerpetensh/harness-kit on npm](${KIT_NPM_URL})
 - [The whole documentation in one file](${SITE_URL}/llms-full.txt)
 `;

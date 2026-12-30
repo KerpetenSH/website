@@ -7,14 +7,16 @@ import PipelineRuns from "../components/PipelineRuns.astro";
 import ReviewFlow from "../components/ReviewFlow.astro";
 import ReviewStack from "../components/ReviewStack.astro";
 import SetupSteps from "../components/SetupSteps.astro";
+import StudioShot from "../components/StudioShot.astro";
 import { docLink } from "../doc-links.ts";
 import Page from "../layouts/Page.astro";
-import { KERPETEN_URL, KIT_URL } from "../navigation.ts";
+import { KERPETEN_URL, KIT_URL, STUDIO_URL } from "../navigation.ts";
 
 const gettingStarted = await docLink("docs");
 const pipelines = await docLink("docs/ci");
 const githubActions = await docLink("docs/ci/github-actions");
 const gitlabCi = await docLink("docs/ci/gitlab-ci");
+const studio = await docLink("docs/studio");
 const kit = await docLink("docs/harness-kit");
 
 const install = "npm install -g kerpeten";
@@ -108,6 +110,15 @@ const stages = [
     </div>
   </section>
 
+  <section class="act wrap" aria-labelledby="studio-heading">
+    <div class="act-head">
+      <span class="eyebrow">Kerpeten Studio</span>
+      <h2 id="studio-heading">Review from your desktop</h2>
+      <p>See your open pull requests, start a review and post only the findings you agree with.</p>
+    </div>
+    <StudioShot href={studio.href} />
+  </section>
+
   <section class="act wrap" aria-labelledby="features-heading">
     <div class="act-head">
       <span class="eyebrow">Features</span>
@@ -121,8 +132,9 @@ const stages = [
     <div class="close wrap">
       <h2 id="close-heading">Review your next change</h2>
       <p>
-        <a href={KERPETEN_URL}>Kerpeten</a> and <a href={KIT_URL}>harness-kit</a>, the framework it is built on, are open
-        source under the MIT license.
+        <a href={KERPETEN_URL}>Kerpeten</a>, <a href={STUDIO_URL}>Kerpeten Studio</a> and <a href={KIT_URL}
+          >harness-kit</a
+        >, the framework Kerpeten is built on, are open source under the MIT license.
       </p>
       <div class="cmd" data-copy-block>
         <span class="cmd-prompt" aria-hidden="true">$</span>

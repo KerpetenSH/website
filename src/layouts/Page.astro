@@ -6,7 +6,7 @@ import "../styles/tokens.css";
 import "../styles/backdrop.css";
 import "../styles/landing.css";
 import { docLink } from "../doc-links.ts";
-import { BENCHMARKS_URL, DOC_SECTIONS, KERPETEN_URL, KIT_URL, NPM_URL } from "../navigation.ts";
+import { BENCHMARKS_URL, DOC_SECTIONS, KERPETEN_URL, KIT_URL, NPM_URL, STUDIO_URL } from "../navigation.ts";
 
 interface Props {
   title: string;
@@ -96,6 +96,7 @@ const sections = await Promise.all(
         <nav class="foot-nav" aria-label="Project">
           <a href={BENCHMARKS_URL}>Benchmarks</a>
           <a href={KERPETEN_URL}>kerpeten on GitHub</a>
+          <a href={STUDIO_URL}>Studio on GitHub</a>
           <a href={KIT_URL}>harness-kit on GitHub</a>
           <a href={NPM_URL}>npm</a>
           <a href="/llms.txt">llms.txt</a>

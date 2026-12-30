@@ -9,6 +9,8 @@ Kerpeten reviews a code change with two models: a **reviewer** finds defects and
 Kerpeten prints findings in your terminal or [pipeline](/docs/ci/) log and posts comments to GitHub pull requests and GitLab merge requests.
 :::
 
+To review pull requests in a desktop app instead of a terminal, see [Kerpeten Studio](/docs/studio/).
+
 ## First review
 
 1. **Install Kerpeten** (also requires [ripgrep](https://github.com/BurntSushi/ripgrep) `rg` on `PATH`):
